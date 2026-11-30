@@ -1,9 +1,13 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { createLeague, getLeague, lock, unlock, watchRole, type League, type Role } from "../lib/league";
+import { createLeague, lock, unlock, watchLeague, watchRole, type League, type Role } from "../lib/league";
+import { watchMain, type MainSeason } from "../lib/site";
+import { SiteNav } from "../components/SiteNav";
 import { newLeagueProblem, slugFrom } from "../lib/leagueForm";
 import { rememberLeague } from "../lib/recentLeagues";
-import { Passwords, ROLE_LABEL, ROLE_NOTE } from "./LeagueSettings";
+import { ROLE_LABEL, ROLE_NOTE } from "./LeagueSettings";
+
+const LeagueSettings = lazy(() => import("./LeagueSettings"));
 import { Loading } from "../components/Loading";
 
 /** Create a league: a name, a link name, and its passwords (Full stats can wait). */
@@ -23,7 +27,7 @@ export function NewLeague() {
 
   return (
     <main className="page narrow">
-      <p className="crumbs"><Link to="/admin">Seasons</Link> /</p>
+      <p className="crumbs"><Link to="/device">Seasons on this device</Link> /</p>
       <h1>Create a league online</h1>
       <p className="muted">Anyone with the league's link can see its standings, results and player stats. The stats-entry password lets a tablet record games; the Full stats password shows every stat and salary without changing anything; the admin password allows everything. You can change any of them later.</p>
       <section className="card">
@@ -50,45 +54,75 @@ export function NewLeague() {
   );
 }
 
-/** A league's home: its seasons, and unlocking this device for stats entry, Full stats or admin. */
-export function LeagueHome() {
-  const { slug = "" } = useParams();
+/**
+ * A league's page, the place everyone starts from (/admin comes here for the main league): the
+ * season being played, every season, History, and unlocking. Admins also get New season and the
+ * league's settings. What each link opens depends on what this device is unlocked for.
+ */
+export function LeagueHome({ slug: slugProp }: { slug?: string }) {
+  const params = useParams();
+  const slug = slugProp ?? params.slug ?? "";
   const [league, setLeague] = useState<League | null | undefined>(undefined);
   const [role, setRole] = useState<Role | null | undefined>(undefined);
+  const [main, setMainSeason] = useState<MainSeason | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
-    getLeague(slug).then((l) => { if (!live) return; setLeague(l); if (l) rememberLeague(slug, l.name); })
-      .catch((e) => live && setError((e as Error).message));
-    const stop = watchRole(slug, (r) => live && setRole(r));
-    return () => { live = false; stop(); };
+    // Live, so a season added or renamed shows at once.
+    const stopLeague = watchLeague(slug, (l) => { if (!live) return; setLeague(l); if (l) rememberLeague(slug, l.name); }, (e) => live && setError((e as Error).message));
+    const stopRole = watchRole(slug, (r) => live && setRole(r));
+    const stopMain = watchMain((m) => live && setMainSeason(m), () => {});
+    return () => { live = false; stopLeague(); stopRole(); stopMain(); };
   }, [slug]);
 
-  if (error) return <main className="page narrow"><p className="error">{error}</p><Link to="/admin">Back to seasons</Link></main>;
-  if (league === undefined) return <Loading pad label="Loading league…" />;
-  if (league === null) return <main className="page narrow"><p>There's no league called “{slug}”.</p><Link to="/admin">Back to seasons</Link></main>;
+  const band = (
+    <header className="pub-band"><div className="pub-band-inner">
+      <Link to={`/l/${slug}`} className="brand-badge brand-link">EUPA</Link>
+      <span className="pub-band-name">{league?.name ?? "League"}</span>
+      <SiteNav current="admin" />
+    </div></header>
+  );
+  if (error) return <>{band}<main className="page narrow"><p className="error">{error}</p><Link to="/device">Seasons on this device</Link></main></>;
+  if (league === undefined) return <>{band}<Loading pad label="Loading league…" /></>;
+  if (league === null) return <>{band}<main className="page narrow"><p>There's no league called “{slug}”.</p><Link to="/device">Seasons on this device</Link></main></>;
+
+  /** Where a season opens for this device: the admin's or Full stats' Overview, stats entry's games, everyone else's public page. */
+  const open = (sid: string) => (role === "admin" || role === "view" ? `/l/${slug}/s/${sid}` : role === "stat" ? `/l/${slug}/s/${sid}/games` : `/l/${slug}/p/${sid}`);
+  const current = main?.league === slug ? league.seasons.find((x) => x.id === main.season) : undefined;
+  const others = [...league.seasons].reverse().filter((x) => x.id !== current?.id);
 
   return (
-    <main className="page narrow">
-      <p className="crumbs"><Link to="/admin">Seasons</Link> /</p>
+    <>{band}
+    <main className="page narrow league-hub">
       <h1>{league.name}</h1>
       <p className="muted">
         {role ? <>This device is unlocked for <strong>{ROLE_LABEL[role].toLowerCase()}</strong>.</> : role === null ? "Anyone with this link can see the standings, results and player stats." : ""}
         {role && <> <button className="link" onClick={() => lock(slug)}>Lock this device</button></>}
       </p>
 
+      {current && (
+        <section className="card current-season" aria-labelledby="current-title">
+          <p className="muted small" id="current-title">Season being played · on the main page</p>
+          <h2><Link to={open(current.id)}>{current.name}</Link></h2>
+          <div className="row gap-sm wrap">
+            {(role === "stat" || role === "admin") && <Link to={`/l/${slug}/s/${current.id}/record`} className="button-link primary">Track Stats</Link>}
+            {role && <Link to={open(current.id)} className="button-link">{role === "stat" ? "Games" : "Open the season"}</Link>}
+            <Link to={`/l/${slug}/p/${current.id}`} className="button-link">Public page</Link>
+          </div>
+        </section>
+      )}
+
       <section className="card">
-        <h2>Seasons</h2>
-        {league.seasons.length ? (
-          <ul className="plain season-links">{league.seasons.map((s) => (
-            <li key={s.id}>
-              {/* A locked device has the public page only; stats entry starts at the games. */}
-              {role ? <><Link to={`/l/${slug}/s/${s.id}${role === "stat" ? "/games" : ""}`}>{s.name}</Link> · <Link to={`/l/${slug}/p/${s.id}`} className="small">Public page</Link></>
-                : <Link to={`/l/${slug}/p/${s.id}`}>{s.name}</Link>}
-            </li>
+        <div className="toolbar">
+          <h2 className="grow">{current ? "Other seasons" : "Seasons"}</h2>
+          {role === "admin" && <Link to={`/new?league=${encodeURIComponent(slug)}`} className="button-link">New season</Link>}
+        </div>
+        {others.length ? (
+          <ul className="plain season-links">{others.map((x) => (
+            <li key={x.id}><Link to={open(x.id)}>{x.name}</Link>{role && <> · <Link to={`/l/${slug}/p/${x.id}`} className="small">Public page</Link></>}</li>
           ))}</ul>
-        ) : <p className="muted">No seasons online yet.{role === "admin" ? " Open a season from this device's list and choose “Move this season online”." : ""}</p>}
+        ) : <p className="muted">{league.seasons.length ? "None." : "No seasons online yet."}{role === "admin" && !league.seasons.length ? " Start one with New season." : ""}</p>}
       </section>
 
       {(role === "admin" || role === "view") && (
@@ -98,12 +132,12 @@ export function LeagueHome() {
         </section>
       )}
 
-      {role !== "admin" && <UnlockCard slug={slug} current={role ?? null} />}
-      {/* Once the league has a season, its settings live in that season's Admin → Setup. */}
-      {role === "admin" && (league.seasons.length
-        ? <p className="muted small">The league's name and passwords are in a season's Admin → Setup.</p>
-        : <PasswordsCard slug={slug} />)}
+      {role !== "admin" && role !== undefined && <UnlockCard slug={slug} current={role} />}
+      {role === "admin" && <Suspense fallback={null}><LeagueSettings slug={slug} /></Suspense>}
+
+      <p className="muted small device-link"><Link to="/device">Seasons on this device</Link> · kept only in this browser, demos, importing a file, and other leagues</p>
     </main>
+    </>
   );
 }
 
@@ -134,18 +168,6 @@ export function UnlockCard({ slug, current, only }: { slug: string; current: Rol
           setBusy(false);
         }}>Unlock</button>
       </div>
-      {error && <p className="error">{error}</p>}
-    </section>
-  );
-}
-
-function PasswordsCard({ slug }: { slug: string }) {
-  const [msg, setMsg] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <section className="card">
-      <Passwords slug={slug} onMessage={(m, e) => { setMsg(m); setError(e); }} />
-      {msg && <p className="ok-text">{msg}</p>}
       {error && <p className="error">{error}</p>}
     </section>
   );

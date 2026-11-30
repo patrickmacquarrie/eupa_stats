@@ -10,7 +10,7 @@ import { newLeagueProblem, slugFrom } from "../lib/leagueForm";
 import { Link, useNavigate } from "react-router-dom";
 import { teamPayroll, useSeason } from "../lib/SeasonContext";
 
-const LeagueSettings = lazy(() => import("./LeagueSettings"));
+const MainPageCard = lazy(() => import("./LeagueSettings").then((m) => ({ default: m.MainPageCard })));
 
 const WEIGHTS: [keyof StatWeights, string][] = [
   ["win", "Win"], ["goal", "Goal"], ["assist", "Assist"], ["secondAssist", "2nd assist"],
@@ -204,7 +204,7 @@ function SeasonBasics() {
       </section>
       <PlugsCard />
       <MoveOnlineCard />
-      {online && online.role === "admin" && <Suspense fallback={null}><LeagueSettings slug={online.slug} sid={season.id} /></Suspense>}
+      {online && online.role === "admin" && <Suspense fallback={null}><MainPageCard slug={online.slug} sid={season.id} /></Suspense>}
     </div>
   );
 }

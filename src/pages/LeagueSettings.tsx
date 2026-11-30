@@ -1,7 +1,8 @@
-// The league's own settings, at the bottom of Admin → Setup for an online season: its name, its
-// three passwords, and locking this device. Loaded only for online seasons.
+// The league's own settings, on the league page for its admins: its name, its three passwords, and
+// locking this device. Which season is on the main page is set from that season's Admin → Setup.
+// Loaded only with Firebase.
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { changePassword, getLeague, lock, passwordProblem, renameLeague, type Role } from "../lib/league";
 import { rememberLeague } from "../lib/recentLeagues";
 import { setMain, watchMain, type MainSeason } from "../lib/site";
@@ -14,7 +15,7 @@ export const ROLE_NOTE: Record<Role, string> = {
   admin: "Everything, including changes.",
 };
 
-export default function LeagueSettings({ slug, sid }: { slug: string; sid: string }) {
+export default function LeagueSettings({ slug }: { slug: string }) {
   const nav = useNavigate();
   const [name, setName] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
@@ -24,8 +25,8 @@ export default function LeagueSettings({ slug, sid }: { slug: string; sid: strin
 
   return (
     <section className="card league-settings" aria-labelledby="league-title">
-      <h2 id="league-title">League</h2>
-      <p className="muted small">The league this season is in, at the link name <code>{slug}</code>. These settings apply to all its seasons.</p>
+      <h2 id="league-title">League settings</h2>
+      <p className="muted small">At the link name <code>{slug}</code>. These apply to all its seasons.</p>
       {name !== null && (
         <div className="row gap-sm wrap unlock-row">
           <label className="field inline"><span>League name</span>
@@ -37,7 +38,6 @@ export default function LeagueSettings({ slug, sid }: { slug: string; sid: strin
           }}>Rename</button>
         </div>
       )}
-      <MainPageSetting slug={slug} sid={sid} onMessage={(m, e) => { setMsg(m); setError(e); }} />
       <Passwords slug={slug} onMessage={(m, e) => { setMsg(m); setError(e); }} />
       {msg && <p className="ok-text">{msg}</p>}
       {error && <p className="error">{error}</p>}
@@ -45,6 +45,21 @@ export default function LeagueSettings({ slug, sid }: { slug: string; sid: strin
         <button className="link" onClick={async () => { await lock(slug); nav(`/l/${slug}`); }}>Lock this device</button>
         <span className="muted"> · it'll need a password again to record or change anything.</span>
       </p>
+    </section>
+  );
+}
+
+/** Admin → Setup of an online season: whether it's on the main page, and where the league's settings are. */
+export function MainPageCard({ slug, sid }: { slug: string; sid: string }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <section className="card main-page-card" aria-labelledby="main-page-title">
+      <h2 id="main-page-title">Main page</h2>
+      <MainPageSetting slug={slug} sid={sid} onMessage={(m, e) => { setMsg(m); setError(e); }} />
+      {msg && <p className="ok-text">{msg}</p>}
+      {error && <p className="error">{error}</p>}
+      <p className="muted small">The league's name and passwords are on the <Link to={`/l/${slug}`}>league page</Link>.</p>
     </section>
   );
 }
@@ -57,7 +72,6 @@ function MainPageSetting({ slug, sid, onMessage }: { slug: string; sid: string; 
   const here = main?.league === slug && main.season === sid;
   return (
     <>
-      <h3>Main page</h3>
       {here ? (
         <p className="small">This season is on the main page: player stats at the site's address, and Track Stats at <code>/stats</code>.</p>
       ) : (
