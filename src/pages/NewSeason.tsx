@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import type { LeagueRules } from "../../engine/types";
 import { money } from "../lib/format";
 import { EUPA_RULES, buildNewSeason, parseRoster, scheduleProblem, shortTeams, skipWeek, weeklySchedule } from "../lib/newSeason";
@@ -12,9 +12,15 @@ const nextMonday = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-/** Start a season from a roster copied out of a spreadsheet, a weekly schedule, and a rule set. */
+/**
+ * Start a season from a roster copied out of a spreadsheet, a weekly schedule, and a rule set.
+ * From a league's page (?league=<link name>) it's created in that league, online; otherwise in this browser.
+ */
 export function NewSeason() {
   const nav = useNavigate();
+  const league = useSearchParams()[0].get("league");
+  const [makeMain, setMakeMain] = useState(false);
+  const back = league ? `/l/${league}` : "/device";
   const [name, setName] = useState("");
   const [text, setText] = useState("");
   const [gms, setGms] = useState<Record<string, string>>({});
@@ -53,19 +59,30 @@ export function NewSeason() {
     setBusy(true);
     const season = buildNewSeason({ name, roster: roster.rows, plugs: plugs.filter((p) => roster.teams.includes(p.team)), gms, schedule, rules, gameLengthMin: length });
     try { checkSeason(season); } catch (e) { setError((e as Error).message); setBusy(false); return; }
-    await saveSeason(season);
-    nav(`/s/${season.id}`);
+    if (!league) { await saveSeason(season); nav(`/s/${season.id}`); return; }
+    // Online: into the league, and onto the main page if asked. Firebase loads only for this.
+    try {
+      const [{ moveSeasonOnline }, { setMain, setMainIfNone }] = await Promise.all([import("../lib/onlineSeason"), import("../lib/site")]);
+      await moveSeasonOnline(league, season);
+      // The site's first season online goes on the main page either way.
+      await (makeMain ? setMain : setMainIfNone)({ league, season: season.id }).catch((e) => { if (makeMain) throw e; });
+      nav(`/l/${league}/s/${season.id}`);
+    } catch (e) {
+      setError((e as { code?: string }).code === "permission-denied" ? "This device isn't unlocked as the league's admin. Enter the admin password on the league page." : (e as Error).message);
+      setBusy(false);
+    }
   };
 
   return (
     <>
       <header className="pub-band"><div className="pub-band-inner">
-        <Link to="/admin" className="brand-badge brand-link">EUPA</Link>
+        <Link to={back} className="brand-badge brand-link">EUPA</Link>
         <span className="pub-band-name">New season</span>
       </div></header>
       <main className="page narrow">
-        <p className="crumbs"><Link to="/admin">Seasons</Link> /</p>
+        <p className="crumbs"><Link to={back}>{league ? "League" : "Seasons on this device"}</Link> /</p>
         <h1>Start a new season</h1>
+        <p className="muted">{league ? <>It goes online in the league <code>{league}</code>, for every tablet and admin.</> : "It's kept in this browser until you put it online from its Admin → Setup."}</p>
 
         <section className="card">
           <h2>1. Name</h2>
@@ -180,11 +197,15 @@ export function NewSeason() {
           </p>
         </section>
 
+        {league && (
+          <label className="check"><input type="checkbox" checked={makeMain} onChange={(e) => setMakeMain(e.target.checked)} />
+            {" "}Show it on the main page now <span className="muted small">(the public page at the site's address, and where tablets at /stats record). Leave it off while another season is still being played.</span></label>
+        )}
         {error && <p className="error pre-line">{error}</p>}
         <div className="row gap-sm wrap">
           {problem && <span className="attn">{problem}</span>}
           <span className="grow" />
-          <Link to="/admin">Cancel</Link>
+          <Link to={back}>Cancel</Link>
           <button className="primary big" aria-busy={busy} disabled={!!problem || busy} onClick={create}>Create season</button>
         </div>
       </main>

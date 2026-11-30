@@ -41,8 +41,8 @@ test("create a league, unlock a tablet with the stats password, and lock it out 
   await expect(admin.locator(".ok-text")).toContainText("Stats entry password changed");
   await expect(tablet.locator("main")).toContainText("Anyone with this link can see");
 
-  // The league is listed on each device's Seasons screen.
-  await tablet.goto("/#/admin");
+  // The league is listed on each device's own page.
+  await tablet.goto("/#/device");
   await expect(tablet.locator(".leagues-online")).toContainText("E2E League");
   expect(errors).toEqual([]);
 });
@@ -61,7 +61,7 @@ test("a season moved online gets a tablet's recording live, with and without a s
   for (const p of [admin, tablet]) p.on("pageerror", (e) => errors.push(e.message));
 
   // A season made in the admin's browser, moved online into a league created in the same step.
-  await admin.goto("/#/admin");
+  await admin.goto("/#/device");
   await admin.getByRole("link", { name: /New season/ }).click();
   await admin.fill("#ns-name", "Winter Online");
   await admin.fill("#ns-roster", ROSTER);
@@ -75,22 +75,27 @@ test("a season moved online gets a tablet's recording live, with and without a s
   await admin.getByRole("button", { name: "Create the league and move this season" }).click();
   await expect(admin).toHaveURL(new RegExp(`/l/${slug}/s/`));
   await expect(admin.locator(".role-pill")).toHaveText("Admin");
-  // The league's settings are at the bottom of Admin → Setup.
+  // The first season online goes on the main page (Admin → Setup).
   await admin.click("nav.tabs >> text=Admin"); await admin.click(".subtabs >> text=Setup");
+  await expect(admin.locator(".main-page-card")).toContainText("This season is on the main page");
+  // The logo leads to the league's page, with the league's settings.
+  await admin.click(".brand");
+  await expect(admin).toHaveURL(new RegExp(`/l/${slug}$`));
   await expect(admin.locator(".league-settings")).toContainText("New stats entry password");
   await admin.getByLabel("League name").fill("Sync League Online");
   await admin.getByRole("button", { name: "Rename" }).click();
   await expect(admin.locator(".league-settings .ok-text")).toHaveText("League renamed.");
-  // The first season online goes on the main page.
-  await expect(admin.locator(".league-settings")).toContainText("This season is on the main page");
+  // The season being played comes first.
+  await expect(admin.locator(".current-season")).toContainText("Winter Online");
+  await admin.locator(".current-season").getByRole("link", { name: "Open the season" }).click();
+  await expect(admin).toHaveURL(new RegExp(`/l/${slug}/s/[^/]+$`));
 
-  // A browser that has never opened the league still finds it on the Seasons screen, one tap from unlocking.
+  // A browser that has never opened the league goes from /admin to its page, ready to unlock.
   const fresh = await (await browser.newContext()).newPage();
   fresh.on("pageerror", (e) => errors.push(e.message));
   await fresh.goto("/#/admin");
-  await expect(fresh.locator(".main-season")).toContainText("Winter Online", { timeout: 15_000 });
-  await fresh.getByRole("link", { name: "Unlock admin on this device" }).click();
-  await expect(fresh).toHaveURL(new RegExp(`/l/${slug}$`));
+  await expect(fresh).toHaveURL(new RegExp(`/l/${slug}$`), { timeout: 15_000 });
+  await expect(fresh.locator(".current-season")).toContainText("Winter Online");
   await expect(fresh.locator('input[type="password"]')).toBeVisible();
   await fresh.close();
 
@@ -174,7 +179,7 @@ test("a season moved online gets a tablet's recording live, with and without a s
   // The header leads to stats entry and admin.
   await expect(visitor.locator(".site-nav a")).toHaveText(["Stats entry", "Admin"]);
   await visitor.locator(".site-nav").getByRole("link", { name: "Admin" }).click();
-  await expect(visitor.locator("h1")).toHaveText("Seasons");
+  await expect(visitor.locator("h1")).toHaveText("Sync League Online");
   await expect(visitor.locator(".site-nav a")).toHaveText(["Player stats", "Stats entry"]);
 
   // The tablet sees the game's box score, as stats entry does: plays per player, no salaries.
@@ -190,7 +195,7 @@ test("a season moved online gets a tablet's recording live, with and without a s
   await admin.click("nav.tabs >> text=Overview");
   await expect(admin.locator(".standings tbody tr").first()).toContainText("Team A");
   await expect(admin.locator(".standings tbody tr").first()).toContainText("1–0");
-  await admin.click("nav.tabs >> text=Player stats");
+  await admin.click("nav.tabs >> text=Public page");
   await expect(admin.getByRole("link", { name: "Open the public page" })).toHaveAttribute("href", new RegExp(`/l/${slug}/p/`));
 
   // Team B's side, recorded on the same tablet: a flag with a note made during the game, then the
@@ -243,7 +248,7 @@ test("a season moved online gets a tablet's recording live, with and without a s
 
   // Full stats: once an admin sets its password, a device unlocked with it sees every page with
   // salaries, and the history, but no Admin, Export or Track Stats.
-  await later.click("nav.tabs >> text=Admin"); await later.click(".subtabs >> text=Setup");
+  await later.goto(`/#/l/${slug}`);
   await later.getByLabel("New full stats password").fill("full-pass");
   await later.locator(".unlock-row", { hasText: "full stats" }).getByRole("button", { name: "Save" }).click();
   await expect(later.locator(".league-settings .ok-text")).toContainText("Full stats password changed");
@@ -254,7 +259,7 @@ test("a season moved online gets a tablet's recording live, with and without a s
   await fan.getByLabel("Full stats password").fill("full-pass");
   await fan.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(fan.locator("main")).toContainText("unlocked for full stats");
-  await fan.locator(".season-links a").first().click();
+  await fan.locator(".current-season h2 a").click();
   await expect(fan.locator(".role-pill")).toHaveText("Full stats");
   await expect(fan.locator("nav.tabs a")).toHaveText(["Overview", "Players", "Rankings", "Games", "History"]);
   await expect(fan.locator(".track-stats")).toHaveCount(0);
@@ -277,7 +282,7 @@ test("deleted recordings: a tablet's discard and an admin's delete land in the b
   const errors: string[] = [];
   for (const p of [admin, tablet]) p.on("pageerror", (e) => errors.push(e.message));
 
-  await admin.goto("/#/admin");
+  await admin.goto("/#/device");
   await admin.getByRole("link", { name: /New season/ }).click();
   await admin.fill("#ns-name", "Bin Season");
   await admin.fill("#ns-roster", ROSTER);
@@ -348,7 +353,7 @@ test("history: a season in the app joins on its own, a past season imports from 
   const errors: string[] = [];
   admin.on("pageerror", (e) => errors.push(e.message));
 
-  await admin.goto("/#/admin");
+  await admin.goto("/#/device");
   await admin.getByRole("link", { name: /New season/ }).click();
   await admin.fill("#ns-name", "Winter Online");
   await admin.fill("#ns-roster", ROSTER);
@@ -407,6 +412,22 @@ test("history: a season in the app joins on its own, a past season imports from 
   await other.getByLabel("League admin password").fill("admin-pass");
   await other.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(other.locator(".history-table")).toContainText("Ada Alpha", { timeout: 15_000 });
+
+  // A season started from the league's page goes straight online; the header switches between them.
+  await admin.goto(`/#/l/${slug}`);
+  await admin.getByRole("link", { name: "New season" }).click();
+  await expect(admin.locator("main")).toContainText(`It goes online in the league ${slug}`);
+  await admin.fill("#ns-name", "Spring Online");
+  await admin.fill("#ns-roster", ROSTER);
+  await admin.fill("#ns-first", "2027-04-05"); await admin.fill("#ns-weeks", "4");
+  await admin.click("text=Fill in weekly dates");
+  await admin.click("text=Create season");
+  await expect(admin).toHaveURL(new RegExp(`/l/${slug}/s/[^/]+$`), { timeout: 15_000 });
+  await expect(admin.locator(".season-switch option")).toHaveText(["Spring Online", "Winter Online"]);
+  await admin.click("nav.tabs >> text=Players");
+  await admin.locator(".season-switch").selectOption({ label: "Winter Online" });
+  await expect(admin).toHaveURL(new RegExp(`/l/${slug}/s/${sid}/players$`));
+  await expect(admin.locator(".season-switch")).toHaveValue(sid);
   expect(errors).toEqual([]);
 });
 
@@ -418,7 +439,7 @@ test("stress: a tablet survives 200 random taps with reloads, locks and lost sig
   const errors: string[] = [];
   for (const p of [admin, tablet]) p.on("pageerror", (e) => errors.push(e.message));
 
-  await admin.goto("/#/admin");
+  await admin.goto("/#/device");
   await admin.getByRole("link", { name: /New season/ }).click();
   await admin.fill("#ns-name", "Stress Season");
   await admin.fill("#ns-roster", ROSTER);

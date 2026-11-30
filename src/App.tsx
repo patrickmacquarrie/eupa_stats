@@ -5,7 +5,7 @@ import { adminCounts } from "./lib/review";
 import { mayOpen } from "./lib/access";
 import { ConfirmHost } from "./lib/confirm";
 import { SeasonProvider, useSeason } from "./lib/SeasonContext";
-import { downloadJson } from "./lib/store";
+import { downloadJson, listSeasons } from "./lib/store";
 import { Loading } from "./components/Loading";
 
 // Each screen loads when first opened, so the recorder on a tablet doesn't wait for the rest.
@@ -27,6 +27,7 @@ const NewLeague = lazy(() => import("./pages/League").then((m) => ({ default: m.
 const LeagueHome = lazy(() => import("./pages/League").then((m) => ({ default: m.LeagueHome })));
 const MainPage = lazy(() => import("./pages/Entry").then((m) => ({ default: m.MainPage })));
 const StatsEntry = lazy(() => import("./pages/Entry").then((m) => ({ default: m.StatsEntry })));
+const AdminEntry = lazy(() => import("./pages/Entry").then((m) => ({ default: m.AdminEntry })));
 const PublicPage = lazy(() => import("./pages/PublicPage").then((m) => ({ default: m.PublicPage })));
 const OnlineSeasonProvider = lazy(() => import("./lib/OnlineSeason"));
 const Subs = lazy(() => import("./pages/Subs").then((m) => ({ default: m.Subs })));
@@ -53,10 +54,12 @@ export function App() {
       <RouteBoundary>
       <Suspense fallback={<Loading pad />}>
       <Routes>
-        {/* The main page is the main season's player stats; tablets use /stats; admins /admin. */}
+        {/* The main page is the main season's player stats; tablets use /stats; /admin is the main
+            league's page; /device the seasons kept only in this browser. */}
         <Route path="/" element={<MainPage />} />
         <Route path="/stats" element={<StatsEntry />} />
-        <Route path="/admin" element={<Home />} />
+        <Route path="/admin" element={<AdminEntry />} />
+        <Route path="/device" element={<Home />} />
         <Route path="/new" element={<NewSeason />} />
         <Route path="/new-league" element={<NewLeague />} />
         <Route path="/l/:slug" element={<LeagueHome />} />
@@ -72,7 +75,7 @@ export function App() {
         </Route>
         <Route path="/s/:id" element={<SeasonShell />}>{seasonRoutes()}</Route>
         <Route path="/l/:slug/s/:sid" element={<OnlineSeasonShell />}>{seasonRoutes()}</Route>
-        <Route path="*" element={<p className="pad">Page not found. <a href="#/">Player stats</a> · <a href="#/admin">Seasons</a></p>} />
+        <Route path="*" element={<p className="pad">Page not found. <a href="#/">Player stats</a> · <a href="#/admin">League</a></p>} />
       </Routes>
       </Suspense>
       </RouteBoundary>
@@ -154,7 +157,7 @@ function Header() {
   const admin = adminCounts(open, nameIssueCount, result.warnings.length, league?.unfinished.length).total;
   // Admins see every tab; Full stats every page without Admin; stats entry the games, each with its box score.
   const tabs: [string, string][] = canAdmin
-    ? [["", "Overview"], ["/players", "Players"], ["/rankings", "Rankings"], ["/games", "Games"], ["/stats", "Player stats"], ["/admin", "Admin"]]
+    ? [["", "Overview"], ["/players", "Players"], ["/rankings", "Rankings"], ["/games", "Games"], ["/stats", "Public page"], ["/admin", "Admin"]]
     : canSeeAll ? [["", "Overview"], ["/players", "Players"], ["/rankings", "Rankings"], ["/games", "Games"]]
     : [["/games", "Games"]];
   return (
@@ -162,8 +165,9 @@ function Header() {
       <div className="header-bar">
         <div className="header-top">
           <BackButton />
-          <NavLink to={canAdmin ? "/admin" : league ? `/l/${league.slug}` : "/"} className="brand" aria-label={canAdmin ? "EUPA Stats, all seasons" : league ? "The league's page" : "EUPA player stats"}><span className="brand-badge">EUPA</span>Stats</NavLink>
-          <span className="season-title">{season.name}</span>
+          {/* The logo goes to the league's page (a season kept in this browser: this browser's seasons). */}
+          <NavLink to={league ? `/l/${league.slug}` : "/device"} className="brand" aria-label={league ? "The league's page" : "Seasons on this device"}><span className="brand-badge">EUPA</span>Stats</NavLink>
+          <SeasonSwitcher />
           <span className="grow" />
           {!online && <span className="offline-pill" title="Everything still saves on this device">Offline</span>}
           {/* What this device can do. */}
@@ -184,6 +188,34 @@ function Header() {
         </div>
       </div>
     </header>
+  );
+}
+
+/**
+ * The season's name, and with other seasons to go to (the league's, or this browser's), a menu of
+ * them that opens the same page in the one picked.
+ */
+function SeasonSwitcher() {
+  const { season, base, online } = useSeason();
+  const nav = useNavigate();
+  const { pathname } = useLocation();
+  const [list, setList] = useState<{ id: string; name: string }[] | null>(null);
+  const slug = online?.slug;
+  useEffect(() => {
+    let live = true;
+    const got = (xs: { id: string; name: string }[]) => live && setList(xs);
+    if (slug) import("./lib/league").then((m) => m.getLeague(slug)).then((l) => got(l ? [...l.seasons].reverse() : [])).catch(() => {});
+    else listSeasons().then((ms) => got(ms.map(({ id, name }) => ({ id, name })))).catch(() => {});
+    return () => { live = false; };
+  }, [slug]);
+  if (!list || !list.some((x) => x.id !== season.id)) return <span className="season-title">{season.name}</span>;
+  const page = pathname.startsWith(base) ? pathname.slice(base.length).replace(/^\//, "").split("/")[0] : "";
+  const to = (id: string) => (slug ? `/l/${slug}/s/${id}` : `/s/${id}`) + (page ? `/${page}` : "");
+  const options = list.some((x) => x.id === season.id) ? list : [{ id: season.id, name: season.name }, ...list];
+  return (
+    <select className="season-title season-switch" aria-label="Season" value={season.id} onChange={(e) => nav(to(e.target.value))}>
+      {options.map((x) => <option key={x.id} value={x.id}>{x.id === season.id ? season.name : x.name}</option>)}
+    </select>
   );
 }
 

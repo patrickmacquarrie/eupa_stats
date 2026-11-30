@@ -44,7 +44,7 @@ test("create season, record, refresh recovery, finish, dispute, correct, export 
   }, v);
 
   // 1. Create a season from a pasted roster.
-  await page.goto("/#/admin");
+  await page.goto("/#/device");
   await page.getByRole("link", { name: /New season/ }).click();
   await page.fill("#ns-name", "E2E Winter");
   await page.fill("#ns-roster", ROSTER);
@@ -179,7 +179,7 @@ test("create season, record, refresh recovery, finish, dispute, correct, export 
   const [jsonDownload] = await Promise.all([page.waitForEvent("download"), page.click("header >> text=Export")]);
   const jsonPath = testInfo.outputPath("season.json");
   await jsonDownload.saveAs(jsonPath);
-  await page.goto("/#/admin");
+  await page.goto("/#/device");
   await page.click(".season-list li:has-text('E2E Winter') >> button:text-is('Delete')");
   await page.click(".modal >> button:text-is('Delete')");
   await expect(page.locator(".season-list li")).toHaveCount(0);
@@ -190,7 +190,7 @@ test("create season, record, refresh recovery, finish, dispute, correct, export 
   await expect(page.locator(".standings tbody tr").first().locator("td")).toHaveText(["1", "Team A", "", "1–0", "2", "1", "+1", /\$/]);
   await page.click("nav.tabs >> text=Games");
   await expect(page.locator(".pill")).toHaveText("official score set");
-  await page.click("nav.tabs >> text=Player stats");
+  await page.click("nav.tabs >> text=Public page");
   await expect(page.locator("main")).toContainText("Amy Ash");
   await expect(page.locator("main")).not.toContainText("plug");
   await page.click("nav.tabs >> text=Players");
@@ -201,13 +201,13 @@ test("create season, record, refresh recovery, finish, dispute, correct, export 
 });
 
 test("works offline once loaded", async ({ page, context }) => {
-  await page.goto("/#/admin");
+  await page.goto("/#/device");
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await page.reload(); // now controlled by the service worker
   await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
   await context.setOffline(true);
   await page.reload();
-  await expect(page.locator("h1")).toHaveText("Seasons");
+  await expect(page.locator("h1")).toHaveText("Seasons on this device");
   await page.getByRole("link", { name: /New season/ }).click();                 // a screen loaded on demand, from the cache
   await expect(page.locator("h1")).toHaveText("Start a new season");
 });
@@ -219,7 +219,7 @@ test("on a phone, a 12-player team fits on one screen and the page can't be scro
   const big = ["Player\tGender\tTeam\tStarting Salary",
     ...Array.from({ length: 12 }, (_, i) => `Alexandria Longname${i + 1}\t${i % 2 ? "M" : "F"}\tTeam A\t$1,000,000`),
     ...Array.from({ length: 12 }, (_, i) => `Bea B${i + 1}\t${i % 2 ? "M" : "F"}\tTeam B\t$1,000,000`)].join("\n");
-  await page.goto("/#/admin");
+  await page.goto("/#/device");
   await page.getByRole("link", { name: /New season/ }).click();
   await page.fill("#ns-name", "Phone");
   await page.fill("#ns-roster", big);
@@ -272,7 +272,7 @@ test("on a phone, a 12-player team fits on one screen and the page can't be scro
 });
 
 test("the setup can change until the first play", async ({ page }) => {
-  await page.goto("/#/admin");
+  await page.goto("/#/device");
   await page.getByRole("link", { name: /New season/ }).click();
   await page.fill("#ns-name", "Setup");
   await page.fill("#ns-roster", ROSTER);
@@ -322,7 +322,7 @@ test("on a 10-inch tablet and a phone, 10 players and 2 subs fit with a slim sco
   for (const sc of screens) {
     const ctx = await browser.newContext({ viewport: sc.viewport, isMobile: !sc.tablet, hasTouch: true });
     const page = await ctx.newPage();
-    await page.goto("/#/admin");
+    await page.goto("/#/device");
     await page.getByRole("link", { name: /New season/ }).click();
     await page.fill("#ns-name", "Tablet");
     await page.fill("#ns-roster", roster);
@@ -370,7 +370,7 @@ test("on a 10-inch tablet and a phone, 10 players and 2 subs fit with a slim sco
 test("trades and waivers: move players and cap space from a week, see the cap, undo", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/#/admin");
+  await page.goto("/#/device");
   await page.getByRole("link", { name: /New season/ }).click();
   await page.fill("#ns-name", "Trades");
   await page.fill("#ns-roster", ROSTER);
@@ -442,7 +442,7 @@ test("trades and waivers: move players and cap space from a week, see the cap, u
 });
 
 test("finishing a game asks for a note on each flagged possession, without requiring one", async ({ page }) => {
-  await page.goto("/#/admin");
+  await page.goto("/#/device");
   await page.getByRole("link", { name: /New season/ }).click();
   await page.fill("#ns-name", "Flags");
   await page.fill("#ns-roster", ROSTER);
@@ -483,7 +483,7 @@ test("finishing a game asks for a note on each flagged possession, without requi
 });
 
 test("names: a “Sub” record merges into any player, and any two players can be merged", async ({ page }) => {
-  await page.goto("/#/admin");
+  await page.goto("/#/device");
   await page.getByRole("link", { name: /New season/ }).click();
   await page.fill("#ns-name", "Names");
   await page.fill("#ns-roster", ROSTER);
@@ -512,7 +512,7 @@ test("names: a “Sub” record merges into any player, and any two players can 
 });
 
 test("rankings: the master sheet's Rankings tab, sortable, downloads as Excel and CSV", async ({ page }) => {
-  await page.goto("/#/admin");
+  await page.goto("/#/device");
   await page.getByRole("link", { name: /New season/ }).click();
   await page.fill("#ns-name", "Rankings");
   await page.fill("#ns-roster", ROSTER);
@@ -583,10 +583,10 @@ test("the old github.io address forwards to eupa-stats.web.app, unless something
     if (location.hostname.endsWith("github.io"))
       localStorage.setItem("draft:s1", JSON.stringify({ savedAt: 1, draft: { team: "Team A", opp: "Team B", date: "2027-01-04", events: [{}] } }));
   });
-  await page.goto("https://patrickmacquarrie.github.io/eupa_stats/#/admin");
+  await page.goto("https://patrickmacquarrie.github.io/eupa_stats/#/device");
   await expect(page.locator("h1")).toHaveText("EUPA Stats has moved");
   await expect(page.getByText("Team A v Team B, 2027-01-04")).toBeVisible();
   await page.getByRole("button", { name: "Stay here for now" }).click();
-  await expect(page.locator("h1")).toHaveText("Seasons");
+  await expect(page.locator("h1")).toHaveText("Seasons on this device");
   await ctx.close();
 });

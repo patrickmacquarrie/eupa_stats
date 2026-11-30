@@ -110,6 +110,13 @@ ul.plain li { padding: 2px 0; }
 .brand-badge { font-family: var(--font-display); font-weight: 700; font-size: 1.05rem; letter-spacing: 0.04em; line-height: 1; color: var(--on-brand);
   background: var(--brand-darkest); border: 2px solid var(--on-brand); border-radius: 6px; padding: 4px 7px 3px; }
 .season-title { color: var(--on-brand-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-left: 1px solid rgb(255 255 255 / 0.25); padding-left: 12px; }
+select.season-switch { background: transparent; border: none; border-left: 1px solid rgb(255 255 255 / 0.25); border-radius: 0; font: inherit; min-width: 0; max-width: 45vw; padding: 2px 4px 2px 12px; cursor: pointer; }
+select.season-switch:hover { color: var(--on-brand); }
+select.season-switch option { color: initial; background: initial; }
+.league-hub .current-season h2 { margin: 2px 0 10px; font-size: 1.35rem; }
+.league-hub .current-season p { margin: 0; }
+.league-hub .toolbar h2 { margin: 0; }
+.device-link { margin-top: 18px; }
 .header-top button { background: transparent; color: var(--on-brand); border-color: rgb(255 255 255 / 0.45); }
 .header-top button:hover:not(:disabled) { background: rgb(255 255 255 / 0.12); }
 .header-top button.back-btn { font-size: 1.25rem; line-height: 1; padding: 6px 12px; min-width: 44px; min-height: 40px; }

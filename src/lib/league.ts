@@ -32,6 +32,11 @@ export async function getLeague(slug: string): Promise<League | null> {
   return s.exists() ? (s.data() as League) : null;
 }
 
+/** A league's details, live (null when there's no such league). Works offline from this device's copy. */
+export function watchLeague(slug: string, onLeague: (l: League | null) => void, onError: (e: Error) => void) {
+  return onSnapshot(leagueRef(slug), (s) => onLeague(s.exists() ? (s.data() as League) : null), onError);
+}
+
 /**
  * Creates the league, its passwords, and makes this device its first admin, in one write. The Full
  * stats password is optional here; an admin can set it later.

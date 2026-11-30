@@ -2,7 +2,7 @@ name: Backup
 
 # Every morning, saves every online league and season (in the app's export format), each season's
 # deleted recordings and the league's history, as a download on this run's page, kept for 90 days.
-# Restore a season with Import on the Seasons screen. It unlocks each league as Full stats (read-only)
+# Restore a season with Import on Seasons on this device (#/device). It unlocks each league as Full stats (read-only)
 # with the repository secret BACKUP_PASSWORD; without it, or for a league it doesn't open, it saves
 # only what anyone can see and the run shows a warning.
 on:

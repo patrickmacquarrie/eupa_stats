@@ -4,7 +4,7 @@
 // backup unlocks each league as Full stats with BACKUP_PASSWORD (read-only: it can't change
 // anything), saves everything, and locks again. A league that password doesn't open is saved as
 // anyone sees it: its details and public pages. Each season is written in the app's export format,
-// so restoring one is "Import" on the Seasons screen. With FIRESTORE_EMULATOR_HOST set, it uses the
+// so restoring one is "Import" on Seasons on this device (#/device). With FIRESTORE_EMULATOR_HOST set, it uses the
 // emulators.
 import { initializeApp } from "firebase/app";
 import { connectAuthEmulator, getAuth, signInAnonymously } from "firebase/auth";

@@ -47,10 +47,11 @@ export function Home() {
       {/* The main page's league, on every device: a new browser (or one with its data cleared) has no
           list of leagues yet, and this is the one an admin usually wants. */}
       <Quiet><Suspense fallback={null}><MainSeasonLink /></Suspense></Quiet>
-      <h1>Seasons</h1>
+      <h1>Seasons on this device</h1>
       <p className="muted">
-        Every salary, cap and box score is recalculated from the raw tablet recordings and the league's rules.
-        Seasons are stored in this browser; export one to move it or back it up.
+        Seasons kept only in this browser: nobody else sees them, and clearing the browser's data loses them.
+        Export one to back it up, or put it online in a league (Admin → Setup) so every tablet and admin shares it.
+        The league's own seasons are on its page.
       </p>
 
       {seasons === null ? <Loading /> : seasons.length === 0 ? (

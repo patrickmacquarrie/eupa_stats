@@ -88,3 +88,17 @@ export function MainSeasonLink() {
     </section>
   );
 }
+
+/**
+ * /admin: the main season's league page, where every season, History and the settings are. With
+ * no season online yet, or no answer in a few seconds (offline on a device that has never loaded
+ * it), the seasons kept on this device instead.
+ */
+export function AdminEntry() {
+  const { main, error } = useMain();
+  const [waited, setWaited] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setWaited(true), 4000); return () => clearTimeout(t); }, []);
+  if (main) return <Navigate to={`/l/${main.league}`} replace />;
+  if (main === null || error || waited) return <Navigate to="/device" replace />;
+  return <Loading pad />;
+}

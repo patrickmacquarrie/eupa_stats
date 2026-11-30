@@ -1,4 +1,4 @@
-// Leagues this browser has opened, so the Seasons screen can list them without loading Firebase.
+// Leagues this browser has opened, so Seasons on this device (#/device) can list them without loading Firebase.
 const KEY = "eupa:leagues";
 
 export interface RecentLeague { slug: string; name: string }
