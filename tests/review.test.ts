@@ -199,3 +199,28 @@ describe("players marked present with no stats", () => {
     expect(run([quietKey(1, "A", "B", "amy ash")])).toEqual([]);
   });
 });
+
+describe("a game with only one side recorded", () => {
+  it("needs an admin once its night is over, until a box score arrives or the admin accepts it", async () => {
+    const { provisionalWeeks, sideKey } = await import("../src/lib/review");
+    const input = base(tabletA, { subAssignments: [{ week: 1, team: "A", opp: "B", sub: "Sid", subbedFor: "" }] });
+    const result = computeLeague(input);
+    const run = (today: string, acknowledgedQuiet: string[] = []) => {
+      const season = { input, flags: [], ignoredNames: [], acknowledgedQuiet } as unknown as Season;
+      return openItems(season, input, result, gamesOf(result.recordings), today);
+    };
+    // On the night itself the other tablet may still be coming.
+    expect(kinds(run(D))).toEqual([]);
+    const items = run("2027-01-05");
+    expect(items.map((i) => [i.kind, i.label, i.to])).toEqual([
+      ["oneside", "A v B, week 1: only A's side was recorded, so B's players have no stats for it", "games/1/A/B"],
+    ]);
+    expect(provisionalWeeks(items)).toEqual([1]);
+    expect(run("2027-01-05", [sideKey(1, "B", "A")])).toEqual([]);
+    // B's side arriving (a tablet or a box score) settles it.
+    const both = base([...tabletA, ...tabletB2], { subAssignments: [{ week: 1, team: "A", opp: "B", sub: "Sid", subbedFor: "" }] });
+    const r2 = computeLeague(both);
+    const season2 = { input: both, flags: [], ignoredNames: [] } as unknown as Season;
+    expect(kinds(openItems(season2, both, r2, gamesOf(r2.recordings), "2027-01-05"))).not.toContain("oneside");
+  });
+});

@@ -561,3 +561,31 @@ test("rankings: the master sheet's Rankings tab, sortable, downloads as Excel an
   const c = readFileSync(await (await csv).path(), "utf8");
   expect(c.split("\n")[0]).toMatch(/^Player,Salary,Player Growth,Sub Growth,Total Growth,Games Played,Wins,Points,/);
 });
+
+test("the old github.io address forwards to eupa-stats.web.app, unless something is saved only there", async ({ browser }) => {
+  // Serve this build as if it were the GitHub Pages copy, and stand in for the new address.
+  const ctx = await browser.newContext({ serviceWorkers: "block" });
+  await ctx.route("https://patrickmacquarrie.github.io/eupa_stats/**", async (route) => {
+    const path = new URL(route.request().url()).pathname.replace(/^\/eupa_stats\//, "/");
+    route.fulfill({ response: await ctx.request.get(`http://localhost:4180${path}`) });
+  });
+  await ctx.route("https://eupa-stats.web.app/**", (route) => route.fulfill({ contentType: "text/html", body: "<h1>new address</h1>" }));
+  const page = await ctx.newPage();
+
+  // Nothing saved here: straight on, keeping the rest of the link.
+  await page.goto("https://patrickmacquarrie.github.io/eupa_stats/#/l/eupa/stats");
+  await page.waitForURL("https://eupa-stats.web.app/#/l/eupa/stats");
+  await expect(page.locator("h1")).toHaveText("new address");
+
+  // A game still being recorded in this browser: it says so before forwarding.
+  await page.addInitScript(() => {
+    if (location.hostname.endsWith("github.io"))
+      localStorage.setItem("draft:s1", JSON.stringify({ savedAt: 1, draft: { team: "Team A", opp: "Team B", date: "2027-01-04", events: [{}] } }));
+  });
+  await page.goto("https://patrickmacquarrie.github.io/eupa_stats/#/admin");
+  await expect(page.locator("h1")).toHaveText("EUPA Stats has moved");
+  await expect(page.getByText("Team A v Team B, 2027-01-04")).toBeVisible();
+  await page.getByRole("button", { name: "Stay here for now" }).click();
+  await expect(page.locator("h1")).toHaveText("Seasons");
+  await ctx.close();
+});

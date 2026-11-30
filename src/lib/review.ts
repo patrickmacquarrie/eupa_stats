@@ -1,6 +1,7 @@
 // What still needs an administrator before a week's numbers are final. A week with any open
 // item is provisional: its salaries and stats can still change.
 import type { EngineResult, LeagueInput } from "../../engine/types";
+import { todayIso } from "./format";
 import { nameKey } from "./names";
 import { needsReconfirming } from "./official";
 import { differenceLabel, recommend } from "./scoreDiff";
@@ -8,13 +9,15 @@ import type { Season } from "./season";
 import { weekOfDate } from "./season";
 import type { Game } from "./SeasonContext";
 
-export type OpenKind = "dispute" | "official" | "flag" | "name" | "sub" | "quiet";
+export type OpenKind = "dispute" | "official" | "flag" | "oneside" | "name" | "sub" | "quiet";
 export interface OpenItem {
   week: number; kind: OpenKind; label: string;
   /** Route relative to the season. */
   to: string;
   /** For "quiet" items: the key the admin acknowledges it under. */
   quietKey?: string;
+  /** For "oneside" items: the key an admin accepts the missing side under (no recording exists). */
+  ackKey?: string;
   /** A score difference's recommended score, which the admin can approve in one click. */
   approve?: { a: string; b: string; scoreA: number; scoreB: number; conflicts: number };
 }
@@ -29,10 +32,27 @@ export const isDisputed = (g: Game) =>
   !!(g.recA && g.recB && g.recA.eventCount && g.recB.eventCount && !g.recA.official && !g.recB.official &&
     (g.recA.finalScore !== g.recB.finalOppScore || g.recA.finalOppScore !== g.recB.finalScore));
 
+/** The key an admin accepts a game's missing side under (kept with the acknowledged items). */
+export const sideKey = (week: number, team: string, opp: string) => `side|${week}|${team}|${opp}`;
+
 /** `input` is the alias-resolved input the engine ran on. */
-export function openItems(season: Season, input: LeagueInput, result: EngineResult, games: Game[]): OpenItem[] {
+export function openItems(season: Season, input: LeagueInput, result: EngineResult, games: Game[], today = todayIso()): OpenItem[] {
   const w = input.throughWeek;
   const out: OpenItem[] = [];
+  // A game with only one team's side, once its night is over: the other side's stats are missing
+  // until an admin adds a box score (or accepts that none exists).
+  const acked = new Set(season.acknowledgedQuiet ?? []);
+  const nightOf = new Map(input.schedule.map((s) => [s.week, s.date]));
+  for (const g of games) {
+    if (g.week > w || (nightOf.get(g.week) ?? "") >= today) continue;
+    const has = (r?: Game["recA"]) => !!r && r.eventCount > 0;
+    if (has(g.recA) === has(g.recB)) continue;
+    const [present, missing] = has(g.recA) ? [g.a, g.b] : [g.b, g.a];
+    const key = sideKey(g.week, missing, present);
+    if (acked.has(key)) continue;
+    out.push({ week: g.week, kind: "oneside", ackKey: key, to: gameLink(g.week, g.a, g.b),
+      label: `${present} v ${missing}, week ${g.week}: only ${present}'s side was recorded, so ${missing}'s players have no stats for it` });
+  }
   for (const g of games) {
     if (g.week > w || !isDisputed(g)) continue;
     const r = recommend(input, g.week, g.a, g.b);
@@ -75,7 +95,6 @@ export function openItems(season: Season, input: LeagueInput, result: EngineResu
   }
   // Marked present (at Finish, or "Was here" on the game page) but no stats recorded. Worth a
   // look, but the salary outcome is already decided, so it doesn't make the week provisional.
-  const acked = new Set(season.acknowledgedQuiet ?? []);
   const STATS = ["goals", "assists", "secondAssists", "blocks", "drops", "throwaways", "gso", "touches"] as const;
   for (const x of input.presentWithoutPlays ?? []) {
     if (x.week > w) continue;
@@ -96,6 +115,7 @@ export const provisionalWeeks = (items: OpenItem[]) => [...new Set(items.filter(
 
 const NOUN: Record<OpenKind, [string, string]> = {
   dispute: ["score difference", "score differences"], official: ["official score to reconfirm", "official scores to reconfirm"], flag: ["flagged possession", "flagged possessions"],
+  oneside: ["game missing a side", "games missing a side"],
   name: ["unknown name", "unknown names"], sub: ["unmatched sub", "unmatched subs"],
   quiet: ["player present with no stats", "players present with no stats"],
 };

@@ -53,7 +53,7 @@ What's in the app (`src/`). An admin's header has five tabs (Overview, Players, 
 | Admin → Recordings | Upload tablet CSVs (one per team per game), preview problems and the cross-check before saving, download any recording as a CSV, delete recordings |
 | Admin → Setup | Edit the league rules with a live preview of who moves before saving; schedule, counted-through week, game length, auto-match subs, add players, add plugs per team (once games exist, a plug comes off a team on Trades & waivers), public stats columns. For a season kept in the browser, "Move this season online" (into a league it creates there, or one already opened); for an online season, the league's name, both passwords, the main page and "Lock this device" |
 | History (league admins) | `/l/<league>/history`, linked from the league page and the History tab in an online season's header. Past seasons imported from their master sheets (download each as .xlsx; the importer finds columns by their headers, so the Rankings tab's moving columns don't matter) and every season in the app, which follows its season whenever an admin has it open. All-time: leaders per division (games, goals, assists, blocks, stats and win % per game with a minimum), and every person's career totals with last and peak salary, with or without games subbing for another team. Each season: standings and every player's line with start and end salary. Each person: season by season, with an end-of-season salary chart. Names: likely spellings of one person (“Jess”/“Jessica”, a first name for a sub, a typo, a last initial) to merge or mark as different people; merges are aliases, so the seasons keep their spellings and a merge can be undone. Seasons → Download history saves everything as a file that Import takes back |
-| Track Stats | Live stat entry for one team's side, on a tablet: check in who's here, add subs, then record with buttons behind each name, like the old tablet app: Touch / Point / Drop on offense (Drop becomes Throwaway on the row of whoever has the disc), D-Play / GSO on defense, plus an Offensive error button. Point on a receiver records the catch and the point in one press. Undo reverts a whole press. Beside the roster is a log of recent possessions; flagging one (⚑) sends it to the game page for the admin, with a note typed right there. Saved on every tap; a refresh, a locked screen or a closed browser comes back to the same place, Finish screen included, and the main page offers "Continue recording" on a tablet with a game open. The screen is kept on while recording, asked again each time the tablet unlocks. While recording, the screen is one fixed panel: the page can't scroll, pull to refresh or zoom, and the player rows share the height, so a 12-player team fits on a phone (one line per player; the possession log opens from a Log button). Only on the smallest phones does the roster scroll, inside itself The clock starts with the first play. Finish (beside "+ Add a sub") shows the box score and lists checked-in players with no plays (absent unless ticked), then saves to the season and/or downloads the old app's CSV. Online, a tablet closed without Finish loses nothing: its plays are sent when it sleeps or closes, and again when Track Stats reopens; the game shows as "not finished" until an admin marks it finished under Needs attention |
+| Track Stats | Live stat entry for one team's side, on a tablet: online, the setup screen first lists the night's games and which sides already have a tablet, so a side nobody picked shows before play starts (and a second tablet on the same side is warned); then check in who's here, add subs, then record with buttons behind each name, like the old tablet app: Touch / Point / Drop on offense (Drop becomes Throwaway on the row of whoever has the disc), D-Play / GSO on defense, plus an Offensive error button. Point on a receiver records the catch and the point in one press. Undo reverts a whole press. Beside the roster is a log of recent possessions; flagging one (⚑) sends it to the game page for the admin, with a note typed right there. Saved on every tap; a refresh, a locked screen or a closed browser comes back to the same place, Finish screen included, and the main page offers "Continue recording" on a tablet with a game open. The screen is kept on while recording, asked again each time the tablet unlocks. While recording, the screen is one fixed panel: the page can't scroll, pull to refresh or zoom, and the player rows share the height, so a 12-player team fits on a phone (one line per player; the possession log opens from a Log button). Only on the smallest phones does the roster scroll, inside itself. The clock starts with the first play. Finish (beside "+ Add a sub") shows the box score and lists checked-in players with no plays (absent unless ticked), then saves to the season and/or downloads the old app's CSV. Online, a tablet closed without Finish loses nothing: its plays are sent when it sleeps or closes, and again when Track Stats reopens; the game shows as "not finished" until an admin marks it finished under Needs attention |
 
 The shareable player stats page is a separate single-file page (`npm run build:share` → `dist-share/stats-page.html`) containing only the stats view and a snapshot of player totals, so sharing its link exposes nothing else. Its owner updates it by pasting a snapshot from the Player stats tab; the page republishes itself with the new numbers.
 
@@ -101,7 +101,8 @@ corrupt salaries block the import, oddities real recordings contain are shown as
 A week with an open item is marked provisional on the Overview and on the public page. Open
 items are: a score the tablets disagree on with no official score set; an official score whose
 game has changed since it was set; a flagged possession; a name (in a tablet recording or a box
-score) that isn't in the player list; a sub nobody has decided on.
+score) that isn't in the player list; a sub nobody has decided on; a game from an earlier night with
+only one team's side recorded (add a box score for the other side, or "Accept as missing").
 
 Setting an official score on the game page settles a dispute for both sides. It stores a
 fingerprint of the game's recordings and box scores; if any of them change afterwards (a
@@ -116,13 +117,20 @@ player of their gender, or nobody absent) stays an open item until the admin pic
 "Nobody (extra player)". With it off, every sub needs a pick on the Subs tab.
 
 The production build works offline once it has loaded (a service worker caches the app; fonts
-are bundled, see `src/assets/fonts/OFL.txt`) and shows an Offline pill in the header. The demo
+are bundled, see `src/assets/fonts/OFL.txt`) and shows an Offline pill in the header. An open
+app checks for a new version every 30 minutes and reloads into it, except while a game is being
+recorded, when it waits until the tablet leaves Track Stats (`src/lib/updates.ts`). The demo
 fixtures are only in `build:demo` / `dev`, so a production build carries no real league data.
 
 The production build is published to https://patrickmacquarrie.github.io/eupa_stats/ by
 `.github/workflows/pages.yml`, and to Firebase Hosting (https://eupa-stats.web.app) with the
-Firestore security rules by `.github/workflows/firebase.yml`, on every change to `main`. GitHub
-Pages stays until the league switches over; after that the repository can be made private.
+Firestore security rules by `.github/workflows/firebase.yml`, on every change to `main`.
+eupa-stats.web.app is the address to use. The GitHub Pages copy sends visitors there, keeping the
+rest of the link; a device that still has a season or an unfinished game saved in that copy's
+browser storage is shown them first, with a download for each, so nothing is stranded
+(`src/pages/Moved.tsx`). Browser storage belongs to one address, so a tablet unlocks once more on
+the new one. Once no device uses the old address, the Pages workflow can be removed and the
+repository made private.
 
 The Firebase deploy needs a key, stored as the GitHub secret `FIREBASE_SERVICE_ACCOUNT`; until
 it's set, that workflow skips itself. To make one (as the Google account that owns the project):
@@ -160,6 +168,32 @@ does the same from a computer.
 CI (`.github/workflows/ci.yml`) runs typecheck, unit tests, the validation baseline, both
 builds and the browser test on every push and pull request. Its two jobs, `Typecheck` and
 `Browser`, are the required checks for merging into `main`.
+
+### Who owns what
+
+Everything online lives in two accounts, and each should have a second person who can get in, so
+the league doesn't depend on one login.
+
+The Firebase project `eupa-stats` holds the leagues, seasons, recordings and the hosted site. Its
+owner is the Google account that created it (console.firebase.google.com → the project → Project
+settings → Users and permissions). Add a second Owner there. Without an owner nobody can change
+the security rules by hand, reset a password, restore data from the console or delete a spare
+league.
+
+The GitHub repository `patrickmacquarrie/eupa_stats` holds the code, the deploys and the daily
+backups. Add a second admin under Settings → Collaborators. Its secrets (Settings → Secrets and
+variables → Actions) are `FIREBASE_SERVICE_ACCOUNT`, the deploy key described above; nothing else
+is needed today.
+
+Passwords: each league has an admin password and a stats-entry password. Keep both somewhere
+other than the app, such as a shared password manager. The app can't show them, because it only
+stores a scrambled key for each. An admin changes either one on the league page.
+
+A forgotten admin password, when no device is still unlocked as admin: on a computer with this
+repository, run `npm run password-key -- <league link name> '<new password>'`. It prints the key
+for that password. In the Firebase console (as an owner), Firestore → `leagues` → the league →
+`secrets` → `keys`, replace `adminKey` with it (or `statKey` for the stats-entry password). Every
+device unlocked with the old password is locked out and unlocks with the new one.
 
 ---
 

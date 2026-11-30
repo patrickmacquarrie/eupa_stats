@@ -152,6 +152,38 @@ function SyncStatus({ draft, waiting }: { draft: Draft; waiting: boolean }) {
 /* ------------------------------------------------------------------ setup */
 
 /**
+ * Online: the night's games and which sides have a tablet, so a missing side is noticed while
+ * someone can still pick it up, and two tablets don't record the same side.
+ */
+function TonightSides({ date, team, opp, onPick }: { date: string; team: string; opp: string; onPick: (team: string, opp: string) => void }) {
+  const { online } = useSeason();
+  if (!online) return null;
+  const sides = new Map<string, string>();   // "team|opp" → the device recording it
+  for (const [k, uid] of online.owners) {
+    const [d, t, o] = k.split("|");
+    if (d === date) sides.set(`${t}|${o}`, uid);
+  }
+  const mine = sides.get(`${team}|${opp}`);
+  const games = [...new Set([...sides.keys()].map((k) => k.split("|").sort().join("|")))].sort().map((k) => k.split("|") as [string, string]);
+  if (!games.length) return null;
+  return (
+    <section className="card tonight" aria-labelledby="tonight-title">
+      <h2 id="tonight-title">Games started on {date}</h2>
+      {mine && mine !== online.uid && <p className="attn">Another tablet is already recording {shortTeam(team)}'s side against {shortTeam(opp)}. Pick the other team, or check with that tablet.</p>}
+      <ul className="plain small">{games.map(([a, b]) => (
+        <li key={`${a}|${b}`}>
+          <strong>{shortTeam(a)} v {shortTeam(b)}</strong>{" "}
+          {([[a, b], [b, a]] as const).map(([t, o]) => sides.has(`${t}|${o}`)
+            ? <span key={t} className="side-ok">{shortTeam(t)}: recorded </span>
+            : <span key={t} className="side-missing">{shortTeam(t)}: no tablet yet{" "}
+                <button className="small-btn" onClick={() => onPick(t, o)}>Record {shortTeam(t)}'s side</button> </span>)}
+        </li>
+      ))}</ul>
+    </section>
+  );
+}
+
+/**
  * The game's setup. With `initial` (Change setup, before the first play) it opens with that
  * game's choices, and saving changes the same game instead of starting a new one.
  */
@@ -208,6 +240,8 @@ function GameSetup({ initial, onStart, onCancel }: { initial?: Draft; onStart: (
           <label className="field"><span>Game length (minutes)</span><input type="number" min={1} value={len} onChange={(e) => setLen(Number(e.target.value) || 25)} /></label>
         </div>
       </section>
+
+      {!initial && <TonightSides date={date} team={team} opp={opp} onPick={(t, o) => { setTeam(t); setOpp(o); }} />}
 
       <section className="card">
         <h2>Who's here</h2>
