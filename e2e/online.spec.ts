@@ -425,6 +425,7 @@ test("history: a season in the app joins on its own, a past season imports from 
   await expect(admin).toHaveURL(new RegExp(`/l/${slug}/s/[^/]+$`), { timeout: 15_000 });
   await expect(admin.locator(".season-switch option")).toHaveText(["Spring Online", "Winter Online"]);
   await admin.click("nav.tabs >> text=Players");
+  await expect(admin.getByPlaceholder("Search players")).toBeVisible();
   await admin.locator(".season-switch").selectOption({ label: "Winter Online" });
   await expect(admin).toHaveURL(new RegExp(`/l/${slug}/s/${sid}/players$`));
   await expect(admin.locator(".season-switch")).toHaveValue(sid);

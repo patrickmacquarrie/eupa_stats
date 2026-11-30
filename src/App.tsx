@@ -198,7 +198,6 @@ function Header() {
 function SeasonSwitcher() {
   const { season, base, online } = useSeason();
   const nav = useNavigate();
-  const { pathname } = useLocation();
   const [list, setList] = useState<{ id: string; name: string }[] | null>(null);
   const slug = online?.slug;
   useEffect(() => {
@@ -209,8 +208,13 @@ function SeasonSwitcher() {
     return () => { live = false; };
   }, [slug]);
   if (!list || !list.some((x) => x.id !== season.id)) return <span className="season-title">{season.name}</span>;
-  const page = pathname.startsWith(base) ? pathname.slice(base.length).replace(/^\//, "").split("/")[0] : "";
-  const to = (id: string) => (slug ? `/l/${slug}/s/${id}` : `/s/${id}`) + (page ? `/${page}` : "");
+  // The page as the address has it now: right after a tab is tapped, while its screen loads, the
+  // router still reports the previous one.
+  const to = (id: string) => {
+    const path = window.location.hash.replace(/^#/, "").split("?")[0];
+    const page = path.startsWith(base) ? path.slice(base.length).replace(/^\//, "").split("/")[0] : "";
+    return (slug ? `/l/${slug}/s/${id}` : `/s/${id}`) + (page ? `/${page}` : "");
+  };
   const options = list.some((x) => x.id === season.id) ? list : [{ id: season.id, name: season.name }, ...list];
   return (
     <select className="season-title season-switch" aria-label="Season" value={season.id} onChange={(e) => nav(to(e.target.value))}>
