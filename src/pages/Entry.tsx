@@ -54,13 +54,13 @@ export function StatsEntry() {
   if (error) return <main className="page narrow"><p className="error">{error}</p></main>;
   if (main === undefined || (main && role === undefined)) return <Loading pad />;
   if (!main) return <main className="page narrow"><h1>Stats entry</h1><p>No season is online yet. A league admin sets one up under <Link to="/admin">League admin</Link>.</p></main>;
-  if (role) return <Navigate to={`/l/${main.league}/s/${main.season}/record`} replace />;
+  if (role === "stat" || role === "admin") return <Navigate to={`/l/${main.league}/s/${main.season}/record`} replace />;
   return (
     <main className="page narrow">
       <p className="crumbs"><Link to="/">Player stats</Link> /</p>
       <h1>Stats entry</h1>
-      <p className="muted">Enter the stats-entry password once; this tablet remembers it.</p>
-      <UnlockCard slug={main.league} current={null} />
+      <p className="muted">Enter the stats-entry password once; this tablet remembers it.{role === "view" ? " This device is unlocked for Full stats, which doesn't record games." : ""}</p>
+      <UnlockCard slug={main.league} current={role ?? null} only={["stat", "admin"]} />
     </main>
   );
 }

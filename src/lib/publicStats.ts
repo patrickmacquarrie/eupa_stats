@@ -1,5 +1,6 @@
 // The player-facing stats: what goes on the public page, and nothing else. A snapshot holds
-// per-player totals only (no salaries, rules or recordings), so it can be shared with anyone.
+// per-player totals and each game's score and positive stats (no salaries, rules, recordings, or
+// drops and throwaways unless the admin put those columns on the page), so it can be shared with anyone.
 import { gamesOf } from "./games";
 import { standings } from "./standings";
 import type { EngineResult, GameLine, LeagueInput } from "../../engine/types";
@@ -38,6 +39,50 @@ export interface Snapshot {
   provisionalWeeks?: number[];
   /** Team standings through `throughWeek` (snapshots made before standings existed have none). */
   standings?: { team: string; wins: number; losses: number; ties: number; goalsFor: number; goalsAgainst: number }[];
+  /** Every game through `throughWeek` (snapshots made before games were published have none). */
+  games?: PublicGame[];
+}
+
+/** One player's positive stats in one game. */
+export interface PublicLine { player: string; sub?: boolean; goals: number; assists: number; secondAssists: number; blocks: number; touches: number }
+
+/** A game on the public page: its score and, for each side that was recorded, its players' positive stats. */
+export interface PublicGame {
+  week: number; date?: string;
+  /** Teams in a stable order (alphabetical), as everywhere else. */
+  a: string; b: string;
+  /** Team a's result: 1 win, 0.5 tie, 0 loss. */
+  resultA: number;
+  /** The score, when it's known (a box score can carry only a result). */
+  scoreA?: number; scoreB?: number;
+  sideA?: PublicLine[]; sideB?: PublicLine[];
+}
+
+/** Drops, throwaways and GSOs stay off the public page unless the admin chose those columns. */
+const NEGATIVE: [ColumnKey, "drops" | "throwaways" | "gso"][] = [["drops", "drops"], ["throwaways", "throwaways"], ["gso", "gso"]];
+
+/** The season's games through `w`, for the public page. */
+export function publicGames(input: LeagueInput, result: EngineResult, w: number): PublicGame[] {
+  const dates = new Map(input.schedule.map((s) => [s.week, s.date]));
+  const side = (week: number, team: string, opp: string): PublicLine[] => result.lines
+    .filter((l) => l.week === week && l.team === team && l.opp === opp && l.role !== "absent")
+    .sort((x, y) => Number(x.role === "sub") - Number(y.role === "sub") || x.player.localeCompare(y.player))
+    .map((l) => ({ player: l.player, ...(l.role === "sub" ? { sub: true } : {}), goals: l.goals, assists: l.assists, secondAssists: l.secondAssists, blocks: l.blocks, touches: l.touches }));
+  const out: PublicGame[] = [];
+  for (const g of gamesOf(result.recordings)) {
+    if (g.week > w) continue;
+    const own = g.recA, other = g.recB;
+    const resultA = own ? own.result : other ? 1 - other.result : null;
+    if (resultA === null) continue;
+    const scoreA = own ? own.finalScore : other!.finalOppScore, scoreB = own ? own.finalOppScore : other!.finalScore;
+    out.push({
+      week: g.week, ...(dates.get(g.week) ? { date: dates.get(g.week) } : {}), a: g.a, b: g.b, resultA,
+      ...(Number.isFinite(scoreA) && Number.isFinite(scoreB) ? { scoreA, scoreB } : {}),
+      ...(g.recA ? { sideA: side(g.week, g.a, g.b) } : {}),
+      ...(g.recB ? { sideB: side(g.week, g.b, g.a) } : {}),
+    });
+  }
+  return out;
 }
 
 type Def = { key: string; label: string; short?: string; value: (r: PublicRow) => number | null; perGame?: boolean };
@@ -112,10 +157,13 @@ export function buildSnapshot(name: string, input: LeagueInput, result: EngineRe
     r.touches += l.touches; r.drops += l.drops; r.throwaways += l.throwaways; r.gso += l.gso;
   }
   const teams = input.teams.filter((t) => !t.isSubTeam).map((t) => t.name);
+  const hidden = NEGATIVE.filter(([c]) => !settings.columns.includes(c)).map(([, k]) => k);
   return {
     v: 1, season: name, throughWeek: w, generatedAt: new Date().toISOString(), settings,
     standings: standings(teams, gamesOf(result.recordings), w).map(({ team, wins, losses, ties, goalsFor, goalsAgainst }) => ({ team, wins, losses, ties, goalsFor, goalsAgainst })),
-    rows: [...rows.values()].filter((r) => !input.players.find((p) => p.name === r.name)?.isPlug).sort((a, b) => a.name.localeCompare(b.name)),
+    games: publicGames(input, result, w),
+    rows: [...rows.values()].filter((r) => !input.players.find((p) => p.name === r.name)?.isPlug).sort((a, b) => a.name.localeCompare(b.name))
+      .map((r) => (hidden.length ? { ...r, ...Object.fromEntries(hidden.map((k) => [k, 0])) } : r)),
   };
 }
 
@@ -157,6 +205,10 @@ export function snapshotProblems(d: any): string[] {
   if (d.provisionalWeeks !== undefined && (!Array.isArray(d.provisionalWeeks) || d.provisionalWeeks.some((w: unknown) => !Number.isInteger(w) || (w as number) < 1))) out.push("The snapshot's provisional weeks aren't week numbers.");
   if (d.standings !== undefined && (!Array.isArray(d.standings) || d.standings.some((r: any) => !r || typeof r.team !== "string"
     || ["wins", "losses", "ties", "goalsFor", "goalsAgainst"].some((k) => !Number.isFinite(r[k]) || r[k] < 0)))) out.push("The snapshot's standings are damaged.");
+  if (d.games !== undefined && (!Array.isArray(d.games) || d.games.some((g: any) => !g || !Number.isInteger(g.week) || typeof g.a !== "string" || typeof g.b !== "string"
+    || ![0, 0.5, 1].includes(g.resultA)
+    || [g.sideA, g.sideB].some((side) => side !== undefined && (!Array.isArray(side) || side.some((l: any) => !l || typeof l.player !== "string"
+      || ["goals", "assists", "secondAssists", "blocks", "touches"].some((k) => !Number.isInteger(l[k]) || l[k] < 0))))))) out.push("The snapshot's games are damaged.");
   if (!Array.isArray(d.rows)) return [...out, "The snapshot has no players."];
   const seen = new Set<string>();
   d.rows.forEach((r: any, i: number) => {

@@ -414,6 +414,19 @@ button.danger-fill:hover:not(:disabled) { background: var(--bad); filter: bright
 .pub-table { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); }
 .pub-table table.data th { white-space: normal; min-width: 52px; vertical-align: bottom; }
 .pub-table .name-col { position: sticky; left: 0; background: var(--surface-1); white-space: nowrap; z-index: 1; }
+.pub-results .pub-tools { align-items: center; }
+.pub-results select { padding: 4px 8px; }
+.pub-results > p { margin: -4px 0 8px; }
+.pub-games { display: flex; flex-direction: column; gap: 6px; }
+.pub-game { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); }
+.pub-game summary { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; padding: 10px 14px; cursor: pointer; list-style: none; }
+.pub-game summary::-webkit-details-marker { display: none; }
+.pub-game summary > :first-child { text-align: right; }
+.pub-game summary .strong { font-weight: 700; }
+.pub-score { font-family: var(--font-display); font-weight: 600; font-size: 1.1rem; font-variant-numeric: tabular-nums; min-width: 4.5ch; text-align: center; }
+.pub-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0 14px 12px; border-top: 1px solid var(--border); }
+.pub-sides h3 { font-size: 0.95rem; margin: 10px 0 4px; }
+@media (max-width: 640px) { .pub-sides { grid-template-columns: 1fr; } }
 
 /* jersey split score bar: our half on the left, theirs on the right */
 .scorebar.split { padding: 0; overflow: hidden; gap: 0; grid-template-columns: 1fr auto 1fr; position: relative; }

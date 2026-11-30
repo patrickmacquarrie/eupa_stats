@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
-import { COLUMNS, fmtStat, groupLabel, leaderboards, type ColumnKey, type Snapshot } from "../lib/publicStats";
+import { COLUMNS, fmtStat, groupLabel, leaderboards, type ColumnKey, type PublicGame, type PublicLine, type Snapshot } from "../lib/publicStats";
 
 /** What players see: leaderboards by gender group, then every player's line. */
 export function PublicStatsView({ snapshot }: { snapshot: Snapshot }) {
@@ -48,6 +48,8 @@ export function PublicStatsView({ snapshot }: { snapshot: Snapshot }) {
           </section>
         );
       })()}
+
+      {snapshot.games && snapshot.games.length > 0 && <Results games={snapshot.games} />}
 
       {groups.length > 1 && (
         <div className="seg division" role="group" aria-label="Division">
@@ -103,5 +105,61 @@ export function PublicStatsView({ snapshot }: { snapshot: Snapshot }) {
         </div>
       </section>
     </div>
+  );
+}
+
+const LINE_COLS: [keyof Omit<PublicLine, "player" | "sub">, string, string][] = [
+  ["goals", "G", "Goals"], ["assists", "A", "Assists"], ["secondAssists", "2A", "2nd assists"], ["blocks", "D", "D-plays"], ["touches", "Tch", "Touches"],
+];
+
+/** Each week's games, newest first: the score, and each side's players with their positive stats. */
+function Results({ games }: { games: PublicGame[] }) {
+  const weeks = [...new Set(games.map((g) => g.week))].sort((x, y) => y - x);
+  const [picked, setWeek] = useState(weeks[0]);
+  const week = weeks.includes(picked) ? picked : weeks[0];
+  const shown = games.filter((g) => g.week === week);
+  const date = shown.find((g) => g.date)?.date;
+  const mark = (r: number) => (r === 1 ? "W" : r === 0 ? "L" : "T");
+  return (
+    <section aria-labelledby="res-title" className="pub-results">
+      <div className="row wrap gap-sm pub-tools">
+        <h2 id="res-title" className="grow">Results</h2>
+        <label className="row gap-sm small">Week
+          <select value={week} onChange={(e) => setWeek(Number(e.target.value))} aria-label="Week">
+            {weeks.map((w) => <option key={w} value={w}>{w}</option>)}
+          </select></label>
+      </div>
+      {date && <p className="muted small">{new Date(date + "T12:00:00").toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}</p>}
+      <div className="pub-games">
+        {shown.map((g) => {
+          const score = g.scoreA !== undefined && g.scoreB !== undefined;
+          return (
+            <details key={`${g.a}|${g.b}`} className="pub-game">
+              <summary>
+                <span className={g.resultA === 1 ? "strong" : ""}>{g.a}</span>
+                <span className="pub-score">{score ? `${g.scoreA}–${g.scoreB}` : `${mark(g.resultA)}–${mark(1 - g.resultA)}`}</span>
+                <span className={g.resultA === 0 ? "strong" : ""}>{g.b}</span>
+              </summary>
+              <div className="pub-sides">
+                {([[g.a, g.sideA], [g.b, g.sideB]] as const).map(([team, lines]) => (
+                  <div key={team} className="scroll-x">
+                    <h3>{team}</h3>
+                    {!lines ? <p className="muted small">No box score for this side.</p> : (
+                      <table className="data compact">
+                        <thead><tr><th>Player</th>{LINE_COLS.map(([k, short, long]) => <th key={k} className="num" title={long}>{short}</th>)}</tr></thead>
+                        <tbody>{lines.map((l) => (
+                          <tr key={l.player}><td>{l.player}{l.sub && <span className="tag">sub</span>}</td>
+                            {LINE_COLS.map(([k]) => <td key={k} className="num">{l[k]}</td>)}</tr>
+                        ))}</tbody>
+                      </table>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </details>
+          );
+        })}
+      </div>
+    </section>
   );
 }

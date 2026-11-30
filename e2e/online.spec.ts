@@ -158,6 +158,16 @@ test("a season moved online gets a tablet's recording live, with and without a s
   await expect(visitor.locator(".pub-standings tbody tr").first().locator("td").nth(2)).toHaveText("3", { timeout: 15_000 });
   await expect(visitor.locator(".pub")).toContainText("Ann Arbour");
   await expect(visitor.locator("body")).not.toContainText("$");
+  // Each game's score, and each side's box score with positive stats only.
+  await expect(visitor.locator(".pub-game summary").first()).toHaveText("Team A3–0Team B");
+  await visitor.locator(".pub-game summary").first().click();
+  await expect(visitor.locator(".pub-sides thead").first()).toHaveText("PlayerGA2ADTch");
+  await expect(visitor.locator(".pub-sides").first()).toContainText("Al Ames");
+  await expect(visitor.locator(".pub")).not.toContainText(/Throwaway|Drop/);
+  // Without a password, the season itself isn't readable: its address shows this public page.
+  await visitor.goto(seasonUrl);
+  await expect(visitor).toHaveURL(new RegExp(`/l/${slug}/p/`));
+  await expect(visitor.locator(".pub-standings")).toBeVisible();
   // The site's main address shows the same page.
   await visitor.goto("/");
   await expect(visitor.locator(".pub-standings tbody tr").first()).toContainText("1–0");
@@ -230,6 +240,34 @@ test("a season moved online gets a tablet's recording live, with and without a s
   await expect(later.locator("#unfinished-title")).toHaveCount(0, { timeout: 15_000 });
   await later.click("nav.tabs >> text=Games");
   await expect(later.locator(".pill")).not.toHaveText("not finished");
+
+  // Full stats: once an admin sets its password, a device unlocked with it sees every page with
+  // salaries, and the history, but no Admin, Export or Track Stats.
+  await later.click("nav.tabs >> text=Admin"); await later.click(".subtabs >> text=Setup");
+  await later.getByLabel("New full stats password").fill("full-pass");
+  await later.locator(".unlock-row", { hasText: "full stats" }).getByRole("button", { name: "Save" }).click();
+  await expect(later.locator(".league-settings .ok-text")).toContainText("Full stats password changed");
+  const fan = await (await browser.newContext()).newPage();
+  fan.on("pageerror", (e) => errors.push(e.message));
+  await fan.goto(`/#/l/${slug}`);
+  await fan.getByRole("button", { name: "Full stats" }).click();
+  await fan.getByLabel("Full stats password").fill("full-pass");
+  await fan.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(fan.locator("main")).toContainText("unlocked for full stats");
+  await fan.locator(".season-links a").first().click();
+  await expect(fan.locator(".role-pill")).toHaveText("Full stats");
+  await expect(fan.locator("nav.tabs a")).toHaveText(["Overview", "Players", "Rankings", "Games", "History"]);
+  await expect(fan.locator(".track-stats")).toHaveCount(0);
+  await expect(fan.getByRole("button", { name: "Export" })).toHaveCount(0);
+  await fan.click("nav.tabs >> text=Players");
+  await expect(fan.locator("main")).toContainText(/\$\d/);
+  // An admin page sends it to the Overview instead.
+  await fan.goto(seasonUrl.replace(/\/games$/, "/admin/setup"));
+  await expect(fan).toHaveURL(new RegExp(`/l/${slug}/s/[^/]+$`));
+  await expect(fan.locator(".standings")).toBeVisible();
+  // History reads, but there's nothing to import or merge.
+  await fan.locator("nav.tabs").getByRole("link", { name: "History" }).click();
+  await expect(fan.locator("nav.tabs a")).toHaveText(["All-time", "Seasons"]);
   expect(errors).toEqual([]);
 });
 
@@ -304,7 +342,7 @@ test("deleted recordings: a tablet's discard and an admin's delete land in the b
 // Stress: 200 random taps on a tablet with undos, reloads, screen locks and lost signal thrown in.
 // After every disruption the game must be exactly where it was, and at the end the league's copy
 // must match the tablet's, byte for byte.
-test("history: a season in the app joins on its own, a past season imports from its sheet, and only admins see it", async ({ browser }) => {
+test("history: a season in the app joins on its own, a past season imports from its sheet, and only unlocked devices see it", async ({ browser }) => {
   const slug = `hist-${Date.now().toString(36)}`;
   const admin = await (await browser.newContext()).newPage();
   const errors: string[] = [];
@@ -363,8 +401,9 @@ test("history: a season in the app joins on its own, a past season imports from 
   const other = await (await browser.newContext()).newPage();
   other.on("pageerror", (e) => errors.push(e.message));
   await other.goto(`/#/l/${slug}/history`);
-  await expect(other.locator("main")).toContainText("are for History League's admins");
+  await expect(other.locator("main")).toContainText("need History League's Full stats or admin password");
   await expect(other.locator(".history-table")).toHaveCount(0);
+  await other.getByRole("button", { name: "League admin" }).click();
   await other.getByLabel("League admin password").fill("admin-pass");
   await other.getByRole("button", { name: "Unlock", exact: true }).click();
   await expect(other.locator(".history-table")).toContainText("Ada Alpha", { timeout: 15_000 });

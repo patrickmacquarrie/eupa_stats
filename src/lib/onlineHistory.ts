@@ -1,4 +1,4 @@
-// Reading and writing a league's history online. Admins only (firestore.rules):
+// Reading and writing a league's history online. Full stats and admins read it; admins write it (firestore.rules):
 //   leagues/{league}/history/{id}    one HistorySeason per season
 //   leagues/{league}/meta/history    HistoryMeta: merged spellings, pairs that aren't one person, seasons left out
 import { collection, deleteDoc, doc, getDoc, onSnapshot, setDoc, writeBatch } from "firebase/firestore";

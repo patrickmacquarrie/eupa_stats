@@ -8,7 +8,10 @@ export const passwordProblem = (p: string) => (p.length >= 6 ? null : "Use at le
 export const slugFrom = (s: string) => s.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
 
 /** What's wrong with a new league's form, or null when it can be created. */
-export function newLeagueProblem(f: { name: string; slug: string; stat: string; admin: string; admin2: string }) {
+export function newLeagueProblem(f: { name: string; slug: string; stat: string; admin: string; admin2: string; view?: string }) {
+  const view = f.view ?? "";
   return !f.name.trim() ? "Give the league a name." : slugProblem(f.slug) ?? passwordProblem(f.stat) ?? passwordProblem(f.admin)
-    ?? (f.admin !== f.admin2 ? "The two admin passwords don't match." : f.stat === f.admin ? "Use different passwords for stats entry and admin." : null);
+    ?? (view ? passwordProblem(view) : null)
+    ?? (f.admin !== f.admin2 ? "The two admin passwords don't match." : f.stat === f.admin ? "Use different passwords for stats entry and admin."
+      : view && (view === f.stat || view === f.admin) ? "Use a different password for Full stats." : null);
 }

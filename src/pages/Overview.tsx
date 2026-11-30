@@ -6,7 +6,7 @@ import { teamCap, teamPayroll, useSeason } from "../lib/SeasonContext";
 import { recordText, standings } from "../lib/standings";
 
 export function Overview() {
-  const { input, result, games, provisional } = useSeason();
+  const { input, result, games, provisional, canAdmin } = useSeason();
   const last = input.throughWeek;
   const [week, setWeek] = useState(last);
   const w = Math.min(week, last);
@@ -70,7 +70,7 @@ export function Overview() {
             .map((r) => `${shortTeam(r.team)} ${money(teamCap(result, r.team, w))}`).join(", ")}.</>}
           {input.rules.teamResultBonus && <> Salary includes the team result bonus ({money(input.rules.teamResultBonus.win)} per win), which counts against the cap.</>}
           {anyNoScore && <> * Some games have a result but no score, so they aren't in GF/GA.</>}
-          {unsettled.length > 0 && <> {unsettled.length === 1 ? `Week ${unsettled[0]} has` : `${unsettled.length} weeks have`} open items, so these can still change: see <Link to="admin">Admin</Link>.</>}
+          {unsettled.length > 0 && <> {unsettled.length === 1 ? `Week ${unsettled[0]} has` : `${unsettled.length} weeks have`} open items, so these can still change{canAdmin ? <>: see <Link to="admin">Admin</Link></> : ""}.</>}
         </p>
       </section>
 

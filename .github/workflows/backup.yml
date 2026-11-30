@@ -1,9 +1,10 @@
 name: Backup
 
-# Every morning, saves every online league and season (in the app's export format), and each
-# season's deleted recordings, as a download on this run's page, kept for 90 days. Restore a season
-# with Import on the Seasons screen. Needs no secret: everything it saves is readable by anyone, and
-# the password keys aren't.
+# Every morning, saves every online league and season (in the app's export format), each season's
+# deleted recordings and the league's history, as a download on this run's page, kept for 90 days.
+# Restore a season with Import on the Seasons screen. It unlocks each league as Full stats (read-only)
+# with the repository secret BACKUP_PASSWORD; without it, or for a league it doesn't open, it saves
+# only what anyone can see and the run shows a warning.
 on:
   schedule:
     - cron: "41 10 * * *"   # 10:41 UTC daily (early morning in Canada), after each game night
@@ -25,6 +26,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run backup -- backup
+        env:
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
       - uses: actions/upload-artifact@v7
         with:
           name: eupa-stats-backup-${{ github.run_number }}

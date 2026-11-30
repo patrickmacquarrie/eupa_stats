@@ -1,13 +1,16 @@
-// Leagues online: a league has a name, a link name ("eupa-fall") and seasons. Anyone can read it.
-// Two passwords unlock changes: the stat password (Track Stats) and the admin password
-// (everything). See firestore.rules for how the passwords are checked without a server.
+// Leagues online: a league has a name, a link name ("eupa-fall") and seasons. Anyone can read its
+// name and its public pages. Three passwords unlock more: stats entry (Track Stats and the games),
+// Full stats (every stat and salary, read-only) and admin (everything). See firestore.rules for how
+// the passwords are checked without a server.
 import {
   collection, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where, writeBatch, deleteDoc, setDoc,
 } from "firebase/firestore";
 import { deviceId, firebase } from "./firebase";
 import { passwordProblem, slugProblem } from "./leagueForm";
 
-export type Role = "stat" | "admin";
+export type Role = "stat" | "view" | "admin";
+/** The field in secrets/keys that holds each role's key. */
+const KEY_FIELD: Record<Role, string> = { stat: "statKey", view: "viewKey", admin: "adminKey" };
 export interface League { slug: string; name: string; salt: string; seasons: { id: string; name: string }[] }
 
 export { passwordProblem, slugProblem } from "./leagueForm";
@@ -29,18 +32,21 @@ export async function getLeague(slug: string): Promise<League | null> {
   return s.exists() ? (s.data() as League) : null;
 }
 
-/** Creates the league, its two passwords, and makes this device its first admin, in one write. */
-export async function createLeague(slug: string, name: string, statPassword: string, adminPassword: string) {
-  const problem = slugProblem(slug) ?? passwordProblem(statPassword) ?? passwordProblem(adminPassword);
+/**
+ * Creates the league, its passwords, and makes this device its first admin, in one write. The Full
+ * stats password is optional here; an admin can set it later.
+ */
+export async function createLeague(slug: string, name: string, statPassword: string, adminPassword: string, viewPassword = "") {
+  const problem = slugProblem(slug) ?? passwordProblem(statPassword) ?? passwordProblem(adminPassword) ?? (viewPassword ? passwordProblem(viewPassword) : null);
   if (problem) throw new Error(problem);
-  if (statPassword === adminPassword) throw new Error("Use different passwords for stats entry and admin.");
+  if (new Set([statPassword, adminPassword, ...(viewPassword ? [viewPassword] : [])]).size < (viewPassword ? 3 : 2)) throw new Error("Use a different password for each kind of access.");
   const uid = await deviceId();
   if (await getLeague(slug)) throw new Error(`There's already a league called “${slug}”. Choose another link name.`);
   const salt = randomSalt();
-  const [statKey, adminKey] = await Promise.all([keyOf(salt, statPassword), keyOf(salt, adminPassword)]);
+  const [statKey, adminKey, viewKey] = await Promise.all([keyOf(salt, statPassword), keyOf(salt, adminPassword), viewPassword ? keyOf(salt, viewPassword) : null]);
   const b = writeBatch(firebase().db);
   b.set(leagueRef(slug), { slug, name: name.trim(), salt, seasons: [], createdAt: serverTimestamp() });
-  b.set(keysRef(slug), { statKey, adminKey });
+  b.set(keysRef(slug), viewKey ? { statKey, adminKey, viewKey } : { statKey, adminKey });
   b.set(memberRef(slug, uid), { role: "admin", key: adminKey, at: serverTimestamp() });
   await b.commit();
 }
@@ -76,7 +82,7 @@ export async function changePassword(slug: string, role: Role, password: string)
   const key = await keyOf(league.salt, password);
   const old = await getDocs(query(collection(firebase().db, "leagues", slug, "members"), where("role", "==", role)));
   const b = writeBatch(firebase().db);
-  b.update(keysRef(slug), { [role === "admin" ? "adminKey" : "statKey"]: key });
+  b.update(keysRef(slug), { [KEY_FIELD[role]]: key });
   for (const m of old.docs) if (m.id !== uid) b.delete(m.ref);
   // An admin changing the admin password stays unlocked with the new one.
   if (role === "admin") b.set(memberRef(slug, uid), { role, key, at: serverTimestamp() });
@@ -89,7 +95,7 @@ export async function renameLeague(slug: string, name: string) {
   await updateDoc(leagueRef(slug), { name: name.trim() });
 }
 
-/** This device's role in a league, live: "admin", "stat", or null when locked. */
+/** This device's role in a league, live: "admin", "view", "stat", or null when locked. */
 export function watchRole(slug: string, onRole: (r: Role | null) => void) {
   let stop = () => {};
   let live = true;
