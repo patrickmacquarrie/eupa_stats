@@ -198,14 +198,19 @@ builds and the browser test on every push and pull request. Its two jobs, `Typec
 Everything online lives in two accounts, and each should have a second person who can get in, so
 the league doesn't depend on one login.
 
-The Firebase project `eupa-stats` holds the leagues, seasons, recordings and the hosted site. Its
-owner is the Google account that created it (console.firebase.google.com → the project → Project
-settings → Users and permissions). Add a second Owner there. Without an owner nobody can change
-the security rules by hand, reset a password, restore data from the console or delete a spare
-league.
+The Firebase project `eupa-stats` holds the leagues, seasons, recordings and the hosted site. It
+belongs to EUPA's board Secretary Google account, with the current Secretary's personal Google
+account as a second Owner (console.firebase.google.com → the project → Project settings → Users and
+permissions; addresses aren't listed here because this repository is public). The Secretary account
+asks for a second step at sign-in: keep its backup codes where the board can reach them, and when
+the Secretary changes, add the new one as an Owner before removing the old. Without an owner nobody
+can change the security rules by hand, reset a password from the console, restore data from the
+console or delete a spare league.
 
 The GitHub repository `patrickmacquarrie/eupa_stats` holds the code, the deploys and the daily
-backups. Add a second admin under Settings → Collaborators. Its secrets (Settings → Secrets and
+backups. It's a personal repository, so a collaborator (Settings → Collaborators) can push changes
+and run the backup but can't change settings or secrets; for a second full admin, move it into a
+free GitHub organization with two owners. Its secrets (Settings → Secrets and
 variables → Actions) are `FIREBASE_SERVICE_ACCOUNT`, the deploy key described above, and
 `BACKUP_PASSWORD`, the league's Full stats password, which the daily backup unlocks with. Change
 that secret whenever the Full stats password changes.
