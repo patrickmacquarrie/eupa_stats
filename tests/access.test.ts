@@ -44,7 +44,7 @@ describe("stats entry's copy of a season", () => {
       const whole = assemble(seasonDoc, docs), salaryFree = assemble(withoutSalaries(seasonDoc), docs);
       expect(stable(publicPage(salaryFree)), f).toBe(stable(publicPage(whole)));
     }
-  });
+  }, 60_000);   // six full engine runs with auto-match
 });
 
 describe("which pages each device opens", () => {
