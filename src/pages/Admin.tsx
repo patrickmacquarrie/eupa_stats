@@ -62,6 +62,12 @@ export function AdminReview() {
                 <ul className="plain small item-list">{items.map((i, n) => (
                   <li key={n}>
                     <Link to={`../${i.to}`}>{i.label}</Link>
+                    {i.ackKey && (
+                      <span className="approve-inline">
+                        <span className="muted"> Add a box score on the game page, or </span>
+                        <button className="small-btn" onClick={() => updateSeason((s) => ({ ...s, acknowledgedQuiet: [...(s.acknowledgedQuiet ?? []), i.ackKey!] }))}>Accept as missing</button>
+                      </span>
+                    )}
                     {i.approve && (() => {
                       const { a, b, scoreA, scoreB, conflicts } = i.approve;
                       return (

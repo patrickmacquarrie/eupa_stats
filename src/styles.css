@@ -703,3 +703,8 @@ main.live { animation: fade-in 150ms ease-out; }
 .history-table tfoot td { font-weight: 700; border-top: 2px solid var(--border); border-bottom: none; }
 .name-checks li { padding: 4px 0; }
 .import-card .field { max-width: 640px; }
+
+/* Track Stats: the night's sides */
+.tonight li { padding: 4px 0; }
+.tonight .side-ok { color: var(--muted); margin-right: 10px; }
+.tonight .side-missing { color: var(--warn, #d9a441); margin-right: 10px; }

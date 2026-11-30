@@ -29,7 +29,7 @@ export interface Season {
   gameLengthMin?: number;
   /** Fill in a match for every sub without a saved pick (see autoMatch.ts). Missing means on. */
   autoMatchSubs?: boolean;
-  /** "Present with no stats" items the admin has seen and accepted (review.quietKey). */
+  /** Items the admin has seen and accepted: "present with no stats" (review.quietKey) and games missing a side (review.sideKey). */
   acknowledgedQuiet?: string[];
   /** Set on a browser's copy once the season has been moved online to a league. */
   movedOnline?: { slug: string; at: string };
