@@ -95,3 +95,21 @@ export function stable(v: unknown): string {
   return JSON.stringify(v, (_, x) => (x && typeof x === "object" && !Array.isArray(x)
     ? Object.fromEntries(Object.keys(x).sort().filter((k) => x[k] !== undefined).map((k) => [k, x[k]])) : x));
 }
+
+/**
+ * The season document as stats entry gets it (shared/season): everything a tablet needs to record
+ * and show the games, but no salary. Starting salaries become 0, and the salary parts of trades
+ * and waivers (set or adjusted salaries, cap space traded) are left out. Who is on which team, and
+ * every stat, are the same, so a tablet still builds the same public page as an admin.
+ */
+export function withoutSalaries(seasonDoc: Season): Season {
+  return {
+    ...seasonDoc,
+    input: {
+      ...seasonDoc.input,
+      players: seasonDoc.input.players.map((p) => ({ ...p, initialSalary: 0 })),
+      trades: seasonDoc.input.trades.map(({ playerAdd: _a, setSalary: _s, ...t }) => t),
+      capTrades: [],
+    },
+  };
+}

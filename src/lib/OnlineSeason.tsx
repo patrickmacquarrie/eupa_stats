@@ -1,10 +1,11 @@
 // A season kept online: the same screens as a season kept in this browser, reading and writing
 // Firestore. Loaded only for online seasons, so Firebase stays out of the local app.
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Navigate } from "react-router-dom";
 import { deviceId } from "./firebase";
 import { getLeague, watchRole, type Role } from "./league";
 import {
-  deleteFromBin, deleteRecording, discardRecording, markFinished, publishSnapshot, pushRecording, restoreFromBin, saveSeasonOnline, watchBin, watchSeason,
+  deleteFromBin, deleteRecording, discardRecording, ensureShared, markFinished, publishSnapshot, pushRecording, restoreFromBin, saveSeasonOnline, watchBin, watchSeason,
   watchSynced, type Remote,
 } from "./onlineSeason";
 import { seasonSnapshot } from "./publicStats";
@@ -25,7 +26,8 @@ const message = (e: unknown) => {
 export default function OnlineSeasonProvider({ slug, sid, children }: { slug: string; sid: string; children: ReactNode }) {
   const [remote, setRemote] = useState<Remote | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [role, setRole] = useState<Role | null>(null);
+  // undefined until this device's access is known: it decides which copy of the season to read.
+  const [role, setRole] = useState<Role | null | undefined>(undefined);
   const [uid, setUid] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -34,9 +36,16 @@ export default function OnlineSeasonProvider({ slug, sid, children }: { slug: st
   // While this device records a game, updates (its own sends, mostly) wait: rebuilding the whole
   // season on each one would compete with the stat-taker's taps, and recording doesn't use it.
   const held = useRef(false), heldRemote = useRef<Remote | null>(null);
-  useEffect(() => watchSeason(slug, sid, (r) => {
-    if (held.current && remoteRef.current?.ready) heldRemote.current = r; else setRemote(r);
-  }, (e) => setLoadError(message(e))), [slug, sid]);
+  // Stats entry reads the season without salaries; Full stats and admins read it whole; a locked
+  // device reads nothing (it gets the public page instead).
+  const reads = role === "stat" ? "shared" : role === "view" || role === "admin" ? "whole" : null;
+  useEffect(() => {
+    if (!reads) return;
+    setRemote(null); setLoadError(null);
+    return watchSeason(slug, sid, (r) => {
+      if (held.current && remoteRef.current?.ready) heldRemote.current = r; else setRemote(r);
+    }, (e) => setLoadError(message(e)), reads === "shared");
+  }, [slug, sid, reads]);
   const holdUpdates = useCallback((on: boolean) => {
     held.current = on;
     if (!on && heldRemote.current) { setRemote(heldRemote.current); heldRemote.current = null; }
@@ -67,7 +76,7 @@ export default function OnlineSeasonProvider({ slug, sid, children }: { slug: st
     }
     unfinished.sort((a, b) => recKey(a.date, a.team, a.opp).localeCompare(recKey(b.date, b.team, b.opp)));
     return {
-      slug, role, uid, live, owners, unfinished,
+      slug, role: role ?? null, uid, live, owners, unfinished,
       markFinished: (d) => markFinished(slug, sid, d),
       pushRecording: (d, status, finish) => pushRecording(slug, sid, d, status, finish),
       deleteRecording: (d) => deleteRecording(slug, sid, d),
@@ -84,14 +93,17 @@ export default function OnlineSeasonProvider({ slug, sid, children }: { slug: st
   // after game night even if no admin opens the app. Mid-game, it leaves that to the admin.
   const ownLive = [...(remote?.recs.values() ?? [])].some((r) => r.uid === uid && r.status === "live");
 
+  // A device that isn't unlocked sees what everyone sees: the season's public page.
+  if (role === null) return <Navigate to={`/l/${slug}/p/${sid}`} replace />;
   if (loadError) return <p className="pad">{loadError} <a href={`#/l/${slug}`}>Back to the league</a></p>;
-  if (!remote?.ready) return <Loading pad label="Loading season…" />;
+  if (role === undefined || !remote?.ready) return <Loading pad label="Loading season…" />;
   if (!season) return <p className="pad">This league has no season “{sid}”. <a href={`#/l/${slug}`}>Back to the league</a></p>;
   return (
     <SeasonView season={season} persist={persist} saveError={saveError} base={`/l/${slug}/s/${sid}`} draftKey={`l:${slug}:${sid}`}
-      canAdmin={role === "admin"} canRecord={role === "admin" || role === "stat"} online={online}>
+      canAdmin={role === "admin"} canRecord={role === "admin" || role === "stat"} canSeeAll={role === "admin" || role === "view"} online={online}>
       {(role === "admin" || (role === "stat" && !ownLive)) && <PublishSnapshot slug={slug} sid={sid} />}
       {role === "admin" && <PublishHistory slug={slug} sid={sid} />}
+      {role === "admin" && remote.seasonDoc && <EnsureShared slug={slug} sid={sid} seasonDoc={remote.seasonDoc} />}
       {children}
     </SeasonView>
   );
@@ -112,6 +124,16 @@ function PublishSnapshot({ slug, sid }: { slug: string; sid: string }) {
     }, 3000);
     return () => clearTimeout(t);
   }, [slug, sid, season, input, result, provisional]);
+  return null;
+}
+
+/** Admin: keeps stats entry's copy of the season (without salaries) in step with it. */
+function EnsureShared({ slug, sid, seasonDoc }: { slug: string; sid: string; seasonDoc: Season }) {
+  const last = useRef<string | null>(null);
+  useEffect(() => {
+    const t = setTimeout(() => { ensureShared(slug, sid, seasonDoc, last).catch(() => { last.current = null; }); }, 1500);
+    return () => clearTimeout(t);
+  }, [slug, sid, seasonDoc]);
   return null;
 }
 

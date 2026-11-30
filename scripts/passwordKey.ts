@@ -1,6 +1,7 @@
 // A forgotten league password: `npm run password-key -- <league link name> '<new password>'`
 // prints the key to paste into the Firebase console (Firestore → leagues → <league> → secrets →
-// keys: adminKey for the admin password, statKey for the stat-taker one). Devices unlock with the new password from then on.
+// keys: adminKey for the admin password, statKey for stats entry, viewKey for Full stats). Devices
+// unlock with the new password from then on.
 import { createHash } from "node:crypto";
 import { config as firebaseConfig } from "../src/lib/firebaseConfig";
 

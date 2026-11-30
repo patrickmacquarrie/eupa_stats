@@ -1,5 +1,5 @@
 import type { BinDoc } from "./bin";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { computeLeague } from "../../engine/compute";
 import { gamesOf } from "./games";
 import type { EngineResult, LeagueInput, RecordingSummary } from "../../engine/types";
@@ -45,6 +45,8 @@ interface Ctx {
   canAdmin: boolean;
   /** This device may record games. */
   canRecord: boolean;
+  /** This device sees every page with salaries (admins, Full stats, and any season kept in this browser). */
+  canSeeAll: boolean;
   /** Set for a season online. */
   online?: OnlineCtx;
 }
@@ -52,7 +54,7 @@ interface Ctx {
 /** What Track Stats and the Games page need from an online season (Firebase stays out of their chunks). */
 export interface OnlineCtx {
   slug: string;
-  role: "stat" | "admin" | null;
+  role: "stat" | "view" | "admin" | null;
   /** Today's recordings still being recorded, by week|team|opp. */
   live: Set<string>;
   /** Recordings from an earlier day whose tablet never pressed Finish. Their plays are in. */
@@ -155,7 +157,7 @@ export function SeasonProvider({ id, children }: { id: string; children: ReactNo
   if (season === undefined) return <Loading pad label="Loading season…" />;
   if (season === null) return <p className="pad">{loadError ?? "That season isn't in this browser."} <a href="#/admin">Back to seasons</a></p>;
   return (
-    <SeasonView season={season} persist={persist} saveError={saveError} base={`/s/${season.id}`} draftKey={season.id} canAdmin canRecord>
+    <SeasonView season={season} persist={persist} saveError={saveError} base={`/s/${season.id}`} draftKey={season.id} canAdmin canRecord canSeeAll>
       {children}
     </SeasonView>
   );
@@ -165,13 +167,17 @@ export function SeasonProvider({ id, children }: { id: string; children: ReactNo
  * Computes a season and provides it to every screen, whether it's kept in this browser or online.
  * `persist` stores a changed season; `saveError` says why the last store failed.
  */
-export function SeasonView({ season, persist, saveError, base, draftKey, canAdmin, canRecord, online, children }: {
+export function SeasonView({ season, persist, saveError, base, draftKey, canAdmin, canRecord, canSeeAll, online, children }: {
   season: Season; persist: (next: Season) => Promise<void>; saveError: string | null;
-  base: string; draftKey: string; canAdmin: boolean; canRecord: boolean; online?: OnlineCtx; children: ReactNode;
+  base: string; draftKey: string; canAdmin: boolean; canRecord: boolean; canSeeAll: boolean; online?: OnlineCtx; children: ReactNode;
 }) {
   const computed = useComputed(season);
-  const update = useCallback<Ctx["update"]>(async (fn, patch) => { await persist({ ...season, ...patch, input: fn(season.input) }); }, [season, persist]);
-  const updateSeason = useCallback<Ctx["updateSeason"]>(async (fn) => { await persist(fn(season)); }, [season, persist]);
+  // A change applies to the season as it is now, not as it was when the screen last drew: a screen
+  // that asks "Are you sure?" first would otherwise save over a recording that arrived meanwhile.
+  const latest = useRef(season);
+  latest.current = season;
+  const update = useCallback<Ctx["update"]>(async (fn, patch) => { const s = latest.current; await persist({ ...s, ...patch, input: fn(s.input) }); }, [persist]);
+  const updateSeason = useCallback<Ctx["updateSeason"]>(async (fn) => { await persist(fn(latest.current)); }, [persist]);
 
   if (!computed) return null;
   if ("error" in computed) {
@@ -185,7 +191,7 @@ export function SeasonView({ season, persist, saveError, base, draftKey, canAdmi
     );
   }
   return (
-    <SeasonCtx.Provider value={{ season, update, updateSeason, base, draftKey, canAdmin, canRecord, online, ...computed }}>
+    <SeasonCtx.Provider value={{ season, update, updateSeason, base, draftKey, canAdmin, canRecord, canSeeAll, online, ...computed }}>
       {saveError && (
         <div className="save-error" role="alert">
           <strong>Not saved.</strong> {saveError.replace(/^Not saved: /, "")} {online ? "" : "Your changes are on this screen only: export the season now to keep them."}

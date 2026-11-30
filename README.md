@@ -26,9 +26,14 @@ The site has three addresses:
 
 | Address | Who | What |
 |---|---|---|
-| https://eupa-stats.web.app | Everyone | The main season's player stats: standings, leaderboards and totals, no salaries |
+| https://eupa-stats.web.app | Everyone | The main season's public page: standings, each week's results with positive box scores, leaderboards and totals; no salaries, drops or throwaways |
 | …/stats | Stat-takers | Unlock once with the stats-entry password, then straight to Track Stats, with a Games tab of each game's box score |
 | …/admin | League admins | The seasons in this browser (new, import, export) and a shortcut to the main season online, with every tab |
+
+Each league has three passwords, and a device enters one once. Stats entry: Track Stats and the
+games' box scores, never salaries. Full stats: every page of every season with every stat and
+salary, and the History, but nothing to change, no Admin and no Export. Admin: everything. A
+device with no password sees only the public pages; a season's own address sends it there.
 
 The main season is the first season moved online; an admin can switch it in Admin → Setup ("Show
 this season on the main page"). `/stats` and `/admin` are Firebase Hosting redirects to the app's
@@ -36,7 +41,7 @@ this season on the main page"). `/stats` and `/admin` are Firebase Hosting redir
 
 Track Stats is the most sensitive part, so it has its own stress tests. `tests/recorderStress.test.ts` runs 300 seeded games of random taps (wrong buttons, undos, flags, reloads, clock changes) checking every invariant after every press, 200 simulated games recorded by both teams' tablets that must agree on every score and every player's line, a 3,000-press game for speed, and the real tablet files downloaded back byte for byte. `tests/storage.test.ts` fails the tablet's two saved copies at random over 1,000 saves. In the browser, `e2e/online.spec.ts` makes 200 random taps on a tablet with reloads, screen locks and lost signal, checking nothing moved after each one, and that the league's copy downloads identical to the tablet's.
 
-What's in the app (`src/`). An admin's header has five tabs (Overview, Players, Games, Player stats, Admin), a History tab in an online league, and, on the right, **Track Stats** for stat-takers. Admin's red bubble counts everything waiting on an admin.
+What's in the app (`src/`). An admin's header has six tabs (Overview, Players, Rankings, Games, Player stats, Admin), a History tab in an online league, and, on the right, **Track Stats** for stat-takers. Admin's red bubble counts everything waiting on an admin. A Full stats device has Overview, Players, Rankings, Games and History; stats entry has Games and Track Stats. `src/lib/access.ts` decides which pages each may open; any other address sends it to its first page.
 
 | Screen | What it does |
 |---|---|
@@ -58,13 +63,25 @@ What's in the app (`src/`). An admin's header has five tabs (Overview, Players, 
 The shareable player stats page is a separate single-file page (`npm run build:share` → `dist-share/stats-page.html`) containing only the stats view and a snapshot of player totals, so sharing its link exposes nothing else. Its owner updates it by pasting a snapshot from the Player stats tab; the page republishes itself with the new numbers.
 
 **Leagues online** (Firebase project `eupa-stats`). A league has a name, a link name (`/l/eupa-fall`)
-and seasons. Anyone with the link can read it. Two passwords unlock changes: the stats-entry
-password (Track Stats) and the admin password (everything). A device enters a password once and
-remembers it. There are no accounts and no server: each password is stored as a salted SHA-256
-key in a document no browser can read, a device unlocks by writing its own member record with the
-key, and `firestore.rules` allows that write only when the key matches. Every check compares the
-device's key with the current one, so changing a password (on the league page) locks out every
-device that used the old one. `tests-rules/` covers the rules against the emulator.
+and seasons. Anyone with the link can read its name, its season list and each season's public
+page. Everything else is behind one of three passwords: stats entry (the recordings, and the
+season without salaries), Full stats (everything, read-only) and admin (everything, and changes).
+A device enters a password once and remembers it. There are no accounts and no server: each
+password is stored as a salted SHA-256 key in a document no browser can read, a device unlocks by
+writing its own member record with the key, and `firestore.rules` allows that write only when the
+key matches. Every check compares the device's key with the current one, so changing a password
+(Admin → Setup, or the league page before it has a season) locks out every device that used the
+old one. A league made before Full stats existed has no Full stats password until an admin sets
+one. `tests-rules/` covers the rules against the emulator.
+
+Salaries are in the season document, which only Full stats and admins can read. Stats entry reads
+`seasons/<season>/shared/season`, the same document with every salary taken out
+(`withoutSalaries` in `src/lib/onlineShape.ts`): starting salaries are 0 and the salary parts of
+trades and waivers are left out. An admin's save writes both in one batch, and an admin's device
+writes the copy for any season that doesn't have it yet; until then the rules let stats entry read
+the season itself, so tablets keep working through the switch. A tablet and an admin build the
+same public page from their copies (`tests/access.test.ts` checks it on every fixture), so either
+can keep it current.
 
 An online season is one season document (rules, players, schedule, overrides; no plays) and one
 document per recording (one team's side of one game: its plays, check-in list, subs, first-time
@@ -82,10 +99,9 @@ and download as a backup.
 
 History is stored apart from the seasons, as one document per season (`leagues/<league>/history/<id>`:
 each player's own-team and sub totals, division, team, start and end salary, and the standings) and
-the merged spellings (`leagues/<league>/meta/history`). Because it carries salaries, the security
-rules let only the league's admins read or write it, unlike everything else in a league. That also
-keeps it out of the daily backup (which signs in to nothing), so download the history from its
-Seasons tab after importing; a season in the app rebuilds its own record whenever an admin opens it.
+the merged spellings (`leagues/<league>/meta/history`). Because it carries salaries, Full stats and
+admins read it and only admins change it (import, rename, merge, leave out); a season in the app
+rebuilds its own record whenever an admin opens it.
 
 Seasons are stored in the browser's IndexedDB, one per key, so nothing leaves the device. Export a
 season to back it up or hand it to another admin. There is no server or login yet. If the
@@ -157,13 +173,16 @@ nothing either), CSV and Delete for good. A stat-taker can bin only their own re
 admin restores or empties the bin.
 
 Backups: every morning, `.github/workflows/backup.yml` saves every online league's details and
-each season, in the same format as the app's Export, plus each season's deleted recordings, as a
-download on that run's page in the repo's Actions tab ("Backup"), kept for 90 days. To restore a season, download it, unzip it and
-use Import on the Seasons screen; from there an admin can move it online again. "Run workflow"
-on the Backup page takes one at any time. It needs no secret, because everything it saves is
-readable by anyone already; the password keys aren't readable and aren't saved. While the repo is
-public, anyone signed in to GitHub can download these files too. `npm run backup -- <folder>`
-does the same from a computer.
+each season, in the same format as the app's Export, plus each season's deleted recordings and the
+league's history, as a download on that run's page in the repo's Actions tab ("Backup"), kept for
+90 days. To restore a season, download it, unzip it and use Import on the Seasons screen; from
+there an admin can move it online again. "Run workflow" on the Backup page takes one at any time.
+It signs in like a browser and unlocks each league as Full stats with the repository secret
+`BACKUP_PASSWORD` (so it can read everything and change nothing), then locks again. Without that
+secret, or for a league it doesn't open, it saves only the public pages and the run shows a
+warning. While the repo is public, anyone signed in to GitHub can download these files, salaries
+included, so make the repository private once GitHub Pages is retired.
+`BACKUP_PASSWORD=… npm run backup -- <folder>` does the same from a computer.
 
 CI (`.github/workflows/ci.yml`) runs typecheck, unit tests, the validation baseline, both
 builds and the browser test on every push and pull request. Its two jobs, `Typecheck` and
@@ -182,17 +201,18 @@ league.
 
 The GitHub repository `patrickmacquarrie/eupa_stats` holds the code, the deploys and the daily
 backups. Add a second admin under Settings → Collaborators. Its secrets (Settings → Secrets and
-variables → Actions) are `FIREBASE_SERVICE_ACCOUNT`, the deploy key described above; nothing else
-is needed today.
+variables → Actions) are `FIREBASE_SERVICE_ACCOUNT`, the deploy key described above, and
+`BACKUP_PASSWORD`, the league's Full stats password, which the daily backup unlocks with. Change
+that secret whenever the Full stats password changes.
 
-Passwords: each league has an admin password and a stats-entry password. Keep both somewhere
+Passwords: each league has a stats-entry, a Full stats and an admin password. Keep them somewhere
 other than the app, such as a shared password manager. The app can't show them, because it only
 stores a scrambled key for each. An admin changes either one on the league page.
 
 A forgotten admin password, when no device is still unlocked as admin: on a computer with this
 repository, run `npm run password-key -- <league link name> '<new password>'`. It prints the key
 for that password. In the Firebase console (as an owner), Firestore → `leagues` → the league →
-`secrets` → `keys`, replace `adminKey` with it (or `statKey` for the stats-entry password). Every
+`secrets` → `keys`, replace `adminKey` with it (`statKey` for stats entry, `viewKey` for Full stats). Every
 device unlocked with the old password is locked out and unlocks with the new one.
 
 ---

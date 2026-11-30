@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { HashRouter, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { adminCounts } from "./lib/review";
+import { mayOpen } from "./lib/access";
 import { ConfirmHost } from "./lib/confirm";
 import { SeasonProvider, useSeason } from "./lib/SeasonContext";
 import { downloadJson } from "./lib/store";
@@ -135,36 +136,40 @@ function SeasonShell() {
 
 /** One screen's crash stays in that screen; the header and the season remain usable. */
 function SeasonScreen({ reset }: { reset: string }) {
-  const { season } = useSeason();
+  const { season, base, canAdmin, canRecord, canSeeAll } = useSeason();
+  const { pathname } = useLocation();
+  // A page this device can't open (an old link, say) goes to its own first page instead.
+  const page = pathname.startsWith(base) ? pathname.slice(base.length).replace(/^\//, "") : "";
+  if (!mayOpen(page, { canAdmin, canRecord, canSeeAll })) return <Navigate to={base + (canSeeAll ? "" : "/games")} replace />;
   return (
-    <ErrorBoundary reset={reset} onExport={() => downloadJson(`${season.name}.json`, season)}>
+    <ErrorBoundary reset={reset} onExport={canAdmin ? () => downloadJson(`${season.name}.json`, season) : undefined}>
       <Suspense fallback={<Loading pad />}><Outlet /></Suspense>
     </ErrorBoundary>
   );
 }
 
 function Header() {
-  const { season, nameIssueCount, open, result, base, canAdmin, canRecord, online: league } = useSeason();
+  const { season, nameIssueCount, open, result, base, canAdmin, canRecord, canSeeAll, online: league } = useSeason();
   const online = useOnline();
   const admin = adminCounts(open, nameIssueCount, result.warnings.length, league?.unfinished.length).total;
-  // Admins see every tab; stats entry (and a locked device) sees the games, each with its box score.
+  // Admins see every tab; Full stats every page without Admin; stats entry the games, each with its box score.
   const tabs: [string, string][] = canAdmin
     ? [["", "Overview"], ["/players", "Players"], ["/rankings", "Rankings"], ["/games", "Games"], ["/stats", "Player stats"], ["/admin", "Admin"]]
+    : canSeeAll ? [["", "Overview"], ["/players", "Players"], ["/rankings", "Rankings"], ["/games", "Games"]]
     : [["/games", "Games"]];
   return (
     <header className="app-header">
       <div className="header-bar">
         <div className="header-top">
           <BackButton />
-          <NavLink to={canAdmin ? "/admin" : "/"} className="brand" aria-label={canAdmin ? "EUPA Stats, all seasons" : "EUPA player stats"}><span className="brand-badge">EUPA</span>Stats</NavLink>
+          <NavLink to={canAdmin ? "/admin" : league ? `/l/${league.slug}` : "/"} className="brand" aria-label={canAdmin ? "EUPA Stats, all seasons" : league ? "The league's page" : "EUPA player stats"}><span className="brand-badge">EUPA</span>Stats</NavLink>
           <span className="season-title">{season.name}</span>
           <span className="grow" />
           {!online && <span className="offline-pill" title="Everything still saves on this device">Offline</span>}
-          {/* What this device can do; only a locked device links to the league page, to unlock. */}
-          {league && (league.role
-            ? <span className="role-pill" title="This device's access to the league">{league.role === "admin" ? "Admin" : "Stats entry"}</span>
-            : <NavLink to={`/l/${league.slug}`} className="role-pill">View only · Unlock</NavLink>)}
-          <button className="small-btn" onClick={() => downloadJson(`${season.name}.json`, season)}>Export</button>
+          {/* What this device can do. */}
+          {league?.role && <span className="role-pill" title="This device's access to the league">{{ admin: "Admin", view: "Full stats", stat: "Stats entry" }[league.role]}</span>}
+          {/* The whole season, salaries and all, for an admin to keep or move. */}
+          {canAdmin && <button className="small-btn" onClick={() => downloadJson(`${season.name}.json`, season)}>Export</button>}
         </div>
       </div>
       <div className="tab-bar">
@@ -173,10 +178,9 @@ function Header() {
             {tabs.map(([to, label]) => <NavLink key={to} to={base + to} end={to === ""}>
               {label}{to === "/admin" && admin > 0 && <span className="badge alert" aria-label={`${admin} to review`}>{admin}</span>}
             </NavLink>)}
-            {league && canAdmin && <NavLink to={`/l/${league.slug}/history`}>History</NavLink>}
+            {league && canSeeAll && <NavLink to={`/l/${league.slug}/history`}>History</NavLink>}
           </nav>
-          <NavLink to={canRecord ? base + "/record" : `/l/${league?.slug}`} className="track-stats"
-            title={canRecord ? undefined : "Enter the league's stats-entry password to record games"}>Track Stats</NavLink>
+          {canRecord && <NavLink to={base + "/record"} className="track-stats">Track Stats</NavLink>}
         </div>
       </div>
     </header>

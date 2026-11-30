@@ -1,4 +1,4 @@
-// League history, for the league's admins: past seasons (imported from their master sheets, or
+// League history, for Full stats and the league's admins (only admins change it): past seasons (imported from their master sheets, or
 // followed from seasons in the app), every person's career across them, all-time leaders, and
 // merging the spellings one person was recorded under.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -22,7 +22,7 @@ import { downloadJson } from "../lib/store";
 import { UnlockCard } from "./League";
 
 const message = (e: unknown) => ((e as { code?: string }).code === "permission-denied"
-  ? "This device isn't unlocked as the league's admin." : (e as Error).message);
+  ? "This device isn't unlocked for that: history needs the Full stats password, and changes need the admin password." : (e as Error).message);
 
 /* ------------------------------------------------------------------ shared state */
 
@@ -33,6 +33,8 @@ interface Ctx {
   /** The person a spelling belongs to (after "Sub" and the merges). */
   find: (name: string) => Career | undefined;
   setNames: (n: HistoryMeta) => Promise<void>;
+  /** An admin: imports, renames, merges and leaves seasons out. Full stats only reads. */
+  canEdit: boolean;
 }
 const HistoryContext = createContext<Ctx | null>(null);
 function useHistory() {
@@ -41,7 +43,7 @@ function useHistory() {
   return c;
 }
 
-/** /l/:slug/history: the band, the admin check, and the league's history, live. */
+/** /l/:slug/history: the band, the password check, and the league's history, live. */
 export function HistoryShell() {
   const { slug = "" } = useParams();
   const [league, setLeague] = useState<League | null | undefined>(undefined);
@@ -57,12 +59,13 @@ export function HistoryShell() {
     const stop = watchRole(slug, (r) => live && setRole(r));
     return () => { live = false; stop(); };
   }, [slug]);
+  const canRead = role === "admin" || role === "view", canEdit = role === "admin";
   useEffect(() => {
-    if (role !== "admin") return;
+    if (!canRead) return;
     const a = watchHistory(slug, (s, bad) => { setSeasons(s); setSkipped(bad); }, (e) => setError(message(e)));
     const b = watchHistoryMeta(slug, setNamesNow, (e) => setError(message(e)));
     return () => { a(); b(); };
-  }, [slug, role]);
+  }, [slug, canRead]);
 
   const counted = useMemo(() => (seasons ?? []).filter((s) => !isHidden(names, s.id)), [seasons, names]);
   const people = useMemo(() => careers(counted, names), [counted, names]);
@@ -88,14 +91,14 @@ export function HistoryShell() {
 
   if (league === undefined || role === undefined) return <>{band}<Loading pad /></>;
   if (league === null) return <>{band}<main className="page narrow"><p>There's no league called “{slug}”. <Link to="/admin">Seasons</Link></p></main></>;
-  if (role !== "admin") {
+  if (!canRead) {
     return (
       <>{band}
         <main className="page narrow">
           <p className="crumbs"><Link to={`/l/${slug}`}>{league.name}</Link> /</p>
           <h1>History</h1>
-          <p className="muted">Past seasons, careers and salaries are for {league.name}'s admins. Enter the admin password to see them on this device.</p>
-          <UnlockCard slug={slug} current={role} only="admin" />
+          <p className="muted">Past seasons, careers and salaries need {league.name}'s Full stats or admin password. Enter one to see them on this device.</p>
+          <UnlockCard slug={slug} current={role} only={["view", "admin"]} />
         </main>
       </>
     );
@@ -107,15 +110,15 @@ export function HistoryShell() {
         <nav className="tabs">
           <NavLink to={base} end>All-time</NavLink>
           <NavLink to={`${base}/seasons`}>Seasons</NavLink>
-          <NavLink to={`${base}/names`}>Names{suggestions > 0 && <span className="badge" aria-label={`${suggestions} to check`}>{suggestions}</span>}</NavLink>
-          <NavLink to={`${base}/import`}>Import</NavLink>
+          {canEdit && <NavLink to={`${base}/names`}>Names{suggestions > 0 && <span className="badge" aria-label={`${suggestions} to check`}>{suggestions}</span>}</NavLink>}
+          {canEdit && <NavLink to={`${base}/import`}>Import</NavLink>}
         </nav>
       </div></div>
       <main className="page history">
         {error && <p className="error">{error}</p>}
         {skipped.length > 0 && <p className="error small">These history records are damaged and left out: {skipped.join(", ")}. Import their sheets again to replace them.</p>}
         {seasons === null ? <Loading label="Loading history…" /> : (
-          <HistoryContext.Provider value={{ slug, base, league, seasons: counted, all: seasons, names, people, find, setNames }}>
+          <HistoryContext.Provider value={{ slug, base, league, seasons: counted, all: seasons, names, people, find, setNames, canEdit }}>
             <Outlet />
           </HistoryContext.Provider>
         )}
@@ -305,7 +308,8 @@ export function HistoryAllTime() {
 }
 
 function EmptyHistory() {
-  const { base } = useHistory();
+  const { base, canEdit } = useHistory();
+  if (!canEdit) return <section className="card"><h2>No seasons yet</h2><p>A league admin adds past seasons here.</p></section>;
   return (
     <section className="card">
       <h2>No seasons yet</h2>
@@ -318,7 +322,7 @@ function EmptyHistory() {
 /* ------------------------------------------------------------------ seasons */
 
 export function HistorySeasons() {
-  const { base, league, seasons, all, names, setNames } = useHistory();
+  const { base, league, seasons, all, names, setNames, canEdit } = useHistory();
   const left = all.filter((s) => isHidden(names, s.id)).sort(seasonOrder);
   if (!all.length) return <EmptyHistory />;
   const rows = [...seasons].sort(seasonOrder).reverse();
@@ -335,7 +339,7 @@ export function HistorySeasons() {
     <>
       <div className="toolbar">
         <h1 className="grow">Seasons</h1>
-        <Link to={`${base}/import`} className="button-link primary">Import season sheets</Link>
+        {canEdit && <Link to={`${base}/import`} className="button-link primary">Import season sheets</Link>}
         <button onClick={exportAll} title="Everything on these pages, to keep or import again">Download history</button>
       </div>
       <section className="card"><SortTable cols={cols} rows={rows} rowKey={(s) => s.id} /></section>
@@ -345,11 +349,11 @@ export function HistorySeasons() {
           <p className="muted small">Seasons in the app that don't count in the careers or leaders.</p>
           <ul className="plain">{left.map((s) => (
             <li key={s.id}><Link to={`${base}/seasons/${encodeURIComponent(s.id)}`}>{s.name}</Link> <span className="muted small">{dates(s)}</span>{" "}
-              <button className="link small" onClick={() => setNames(withHidden(names, s.id, false))}>Count it again</button></li>
+              {canEdit && <button className="link small" onClick={() => setNames(withHidden(names, s.id, false))}>Count it again</button>}</li>
           ))}</ul>
         </section>
       )}
-      <p className="muted small">The daily backup doesn't include history (it can't read admin-only pages), so download a copy after importing.</p>
+      <p className="muted small">The daily backup includes the history once it has the Full stats password (see the README); a download here keeps a copy too.</p>
     </>
   );
 }
@@ -358,7 +362,7 @@ type SeasonRow = { p: HistoryPlayer; l: HistoryLine };
 
 export function HistorySeasonPage() {
   const { hid = "" } = useParams();
-  const { slug, base, all: seasons, names, setNames } = useHistory();
+  const { slug, base, all: seasons, names, setNames, canEdit } = useHistory();
   const nav = useNavigate();
   const [withSubs, setWithSubs] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -393,7 +397,7 @@ export function HistorySeasonPage() {
   return (
     <>
       <p className="crumbs"><Link to={`${base}/seasons`}>Seasons</Link> /</p>
-      {s.source === "sheet"
+      {s.source === "sheet" && canEdit
         ? <input className="title-in" value={name} onChange={(e) => setName(e.target.value)} onBlur={rename} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} aria-label="Season name" />
         : <h1>{s.name}</h1>}
       <p className="muted">
@@ -418,8 +422,8 @@ export function HistorySeasonPage() {
         <SortTable cols={cols} rows={rows} rowKey={(r) => r.p.name} initial={{ key: "end", desc: true }} />
       </section>
 
-      {s.source === "sheet" && <button className="danger" disabled={busy} onClick={remove}>Remove from history</button>}
-      {s.source === "app" && (isHidden(names, s.id)
+      {canEdit && s.source === "sheet" && <button className="danger" disabled={busy} onClick={remove}>Remove from history</button>}
+      {canEdit && s.source === "app" && (isHidden(names, s.id)
         ? <p>This season is left out of the careers and leaders. <button onClick={() => setNames(withHidden(names, s.id, false))}>Count it again</button></p>
         : <button onClick={() => setNames(withHidden(names, s.id, true))} title="For a test season, say">Leave out of history</button>)}
     </>
@@ -494,7 +498,16 @@ export function HistoryPlayerPage() {
 
 /* ------------------------------------------------------------------ names */
 
-export function HistoryMetaPage() {
+/** Admins only: Full stats reads the history but doesn't change it. */
+function AdminsOnly({ children }: { children: ReactNode }) {
+  const { canEdit, base } = useHistory();
+  return canEdit ? <>{children}</> : <p>Only a league admin changes the history. <Link to={base}>All-time leaders</Link></p>;
+}
+
+export const HistoryMetaPage = () => <AdminsOnly><HistoryNames /></AdminsOnly>;
+export const HistoryImport = () => <AdminsOnly><HistoryImportPage /></AdminsOnly>;
+
+function HistoryNames() {
   const { base, people, names, setNames, find } = useHistory();
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -583,7 +596,7 @@ interface Item {
   savedId?: string;
 }
 
-export function HistoryImport() {
+function HistoryImportPage() {
   const { base } = useHistory();
   const [items, setItems] = useState<Item[]>([]);
   const next = useRef(1);

@@ -194,7 +194,8 @@ test("create season, record, refresh recovery, finish, dispute, correct, export 
   await expect(page.locator("main")).toContainText("Amy Ash");
   await expect(page.locator("main")).not.toContainText("plug");
   await page.click("nav.tabs >> text=Players");
-  await expect(page.locator("tr:has-text('Amy Ash')")).toBeVisible();
+  await expect(page.getByPlaceholder("Search players")).toBeVisible();
+  await expect(page.locator("tr", { has: page.getByRole("link", { name: "Amy Ash" }) })).toBeVisible();
 
   expect(errors).toEqual([]);
 });

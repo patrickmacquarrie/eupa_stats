@@ -24,11 +24,11 @@ export function GameDetail() {
   return canAdmin ? <GameAdmin /> : <GameSummary />;
 }
 
-/** Stats entry's view of a game: each team's score and every player's line, nothing to change. */
+/** Stats entry's and Full stats' view of a game: each team's score and every player's line, nothing to change. */
 function GameSummary() {
   const { week: wk = "", a = "", b = "" } = useParams();
   const week = Number(wk);
-  const { input, result } = useSeason();
+  const { input, result, canSeeAll } = useSeason();
   const date = input.events.find((e) => [a, b].includes(e.statTeam) && [a, b].includes(e.otherTeam) && weekOfDate(input.schedule, e.date) === week)?.date
     ?? input.schedule.find((s) => s.week === week)?.date;
   const COLS: [keyof StatLine, string][] = [["goals", "Point"], ["assists", "Assist"], ["touches", "Touch"], ["blocks", "D-Play"], ["throwaways", "Throwaway"], ["drops", "Drop"], ["gso", "GSO"]];
@@ -51,10 +51,11 @@ function GameSummary() {
               </div>
               {!rec ? <p className="muted small">No recording for this side yet.</p> : (
                 <table className="data">
-                  <thead><tr><th>Player</th>{COLS.map(([, l]) => <th key={l} className="num">{l}</th>)}</tr></thead>
+                  <thead><tr><th>Player</th>{COLS.map(([, l]) => <th key={l} className="num">{l}</th>)}{canSeeAll && <th className="num">Growth</th>}</tr></thead>
                   <tbody>{lines.map((l) => (
                     <tr key={l.player}><td>{l.player}{l.role === "sub" && <span className="tag">sub</span>}</td>
-                      {COLS.map(([k, l2]) => <td key={l2} className="num">{l[k]}</td>)}</tr>
+                      {COLS.map(([k, l2]) => <td key={l2} className="num">{l[k]}</td>)}
+                      {canSeeAll && <td className="num">{l.role === "sub" ? <span className="muted" title="Worth this much; credited to the absent player">{money(l.subEarned ?? 0)}</span> : delta(l.growth)}</td>}</tr>
                   ))}</tbody>
                 </table>
               )}

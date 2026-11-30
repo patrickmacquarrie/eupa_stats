@@ -6,11 +6,13 @@ import { binId, binProblems, fromBin, losesPlays, toBin, type BinDoc } from "./b
 import type { Draft } from "./recorder";
 import { deviceId, firebase } from "./firebase";
 import { getLeague, leagueRef } from "./league";
-import { recId, split, stable, type RecordingBody, type RecordingDoc } from "./onlineShape";
+import { recId, split, stable, withoutSalaries, type RecordingBody, type RecordingDoc } from "./onlineShape";
 import type { Snapshot } from "./publicStats";
 import { SEASON_SCHEMA, type SavedFlag, type Season } from "./season";
 
 const seasonRef = (slug: string, sid: string) => doc(firebase().db, "leagues", slug, "seasons", sid);
+/** The season without salaries, which stats entry reads (see withoutSalaries). */
+const sharedRef = (slug: string, sid: string) => doc(firebase().db, "leagues", slug, "seasons", sid, "shared", "season");
 const recsRef = (slug: string, sid: string) => collection(firebase().db, "leagues", slug, "seasons", sid, "recordings");
 const recRef = (slug: string, sid: string, id: string) => doc(recsRef(slug, sid), id);
 const binRef = (slug: string, sid: string, id: string) => doc(firebase().db, "leagues", slug, "seasons", sid, "bin", id);
@@ -22,12 +24,32 @@ export interface Remote {
   ready: boolean;
 }
 
-/** Live view of a season and its recordings. Works offline from this device's copy. */
-export function watchSeason(slug: string, sid: string, onChange: (r: Remote) => void, onError: (e: Error) => void) {
+/**
+ * Live view of a season and its recordings. Works offline from this device's copy. With
+ * `salaryFree` (stats entry), it reads the season's copy without salaries.
+ */
+export function watchSeason(slug: string, sid: string, onChange: (r: Remote) => void, onError: (e: Error) => void, salaryFree = false) {
   let seasonDoc: Season | null = null, recs = new Map<string, RecordingDoc>();
   let gotSeason = false, gotRecs = false;
   const emit = () => onChange({ seasonDoc, recs, ready: gotSeason && gotRecs });
-  const a = onSnapshot(seasonRef(slug, sid), (s) => { gotSeason = true; seasonDoc = s.exists() ? (s.data() as Season) : null; emit(); }, onError);
+  const useDoc = (d: Season | null) => { gotSeason = true; seasonDoc = d && salaryFree ? withoutSalaries(d) : d; emit(); };
+  let a: () => void;
+  if (!salaryFree) a = onSnapshot(seasonRef(slug, sid), (s) => useDoc(s.exists() ? (s.data() as Season) : null), onError);
+  else {
+    // A season whose copy no admin device has written yet is read whole, as the rules allow until
+    // the copy exists (salaries are dropped here all the same). Once it exists, the copy is used.
+    let whole: (() => void) | null = null;
+    const stopWhole = () => { whole?.(); whole = null; };
+    const stopShared = onSnapshot(sharedRef(slug, sid), (s) => {
+      if (s.exists()) { stopWhole(); useDoc(s.data() as Season); return; }
+      whole ??= onSnapshot(seasonRef(slug, sid), (f) => useDoc(f.exists() ? (f.data() as Season) : null), (e) => {
+        // Refused once the copy appears: the copy's own update follows.
+        stopWhole();
+        if ((e as { code?: string }).code !== "permission-denied") onError(e);
+      });
+    }, onError);
+    a = () => { stopShared(); stopWhole(); };
+  }
   // Only the recordings that changed are read again: a tablet's send touches one of dozens.
   const b = onSnapshot(recsRef(slug, sid), (q) => {
     gotRecs = true;
@@ -64,7 +86,11 @@ export async function saveSeasonOnline(slug: string, next: Season, remote: Remot
   const sid = next.id;
   const { seasonDoc, recs } = split({ ...next, schemaVersion: SEASON_SCHEMA });
   const ops: ((b: ReturnType<typeof writeBatch>) => void)[] = [];
-  if (!remote.seasonDoc || stable(seasonDoc) !== stable(remote.seasonDoc)) ops.push((b) => b.set(seasonRef(slug, sid), seasonDoc));
+  // The copy without salaries changes with it, in the same write.
+  if (!remote.seasonDoc || stable(seasonDoc) !== stable(remote.seasonDoc)) {
+    ops.push((b) => b.set(seasonRef(slug, sid), seasonDoc));
+    ops.push((b) => b.set(sharedRef(slug, sid), withoutSalaries(seasonDoc)));
+  }
   const now = Date.now();
   for (const [id, body] of recs) {
     const old = remote.recs.get(id);
@@ -157,6 +183,21 @@ export const deleteFromBin = (slug: string, sid: string, id: string) => deleteDo
 export function watchSynced(slug: string, sid: string, d: Pick<Draft, "date" | "team" | "opp">, onSynced: (synced: boolean) => void) {
   return onSnapshot(recRef(slug, sid, recId(d.date, d.team, d.opp)), { includeMetadataChanges: true },
     (s) => onSynced(s.exists() && !s.metadata.hasPendingWrites), () => onSynced(false));
+}
+
+/**
+ * Admin: makes sure stats entry's copy of the season (without salaries) matches the season. Seasons
+ * saved before the copy existed get it the first time an admin opens them; after that, every save
+ * writes both. A transaction, so it only writes when the server's copy really differs.
+ */
+export async function ensureShared(slug: string, sid: string, seasonDoc: Season, last: { current: string | null }) {
+  const want = withoutSalaries(seasonDoc), key = stable(want);
+  if (key === last.current) return;
+  await runTransaction(firebase().db, async (t) => {
+    const now = await t.get(sharedRef(slug, sid));
+    if (!now.exists() || stable(now.data()) !== key) t.set(sharedRef(slug, sid), want);
+  });
+  last.current = key;
 }
 
 const publicRef = (slug: string, sid: string) => doc(firebase().db, "leagues", slug, "public", sid);

@@ -1,12 +1,18 @@
-// The league's own settings, at the bottom of Admin → Setup for an online season: its name, both
-// passwords, and locking this device. Loaded only for online seasons.
+// The league's own settings, at the bottom of Admin → Setup for an online season: its name, its
+// three passwords, and locking this device. Loaded only for online seasons.
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { changePassword, getLeague, lock, passwordProblem, renameLeague, type Role } from "../lib/league";
 import { rememberLeague } from "../lib/recentLeagues";
 import { setMain, watchMain, type MainSeason } from "../lib/site";
 
-export const ROLE_LABEL: Record<Role, string> = { stat: "Stats entry", admin: "League admin" };
+export const ROLE_LABEL: Record<Role, string> = { stat: "Stats entry", view: "Full stats", admin: "League admin" };
+/** What each password opens, in a few words. */
+export const ROLE_NOTE: Record<Role, string> = {
+  stat: "Track Stats and the games' box scores. For the volunteers with the tablets.",
+  view: "Every page with every stat and salary, read-only. For anyone who wants the full numbers.",
+  admin: "Everything, including changes.",
+};
 
 export default function LeagueSettings({ slug, sid }: { slug: string; sid: string }) {
   const nav = useNavigate();
@@ -66,9 +72,9 @@ function MainPageSetting({ slug, sid, onMessage }: { slug: string; sid: string; 
   );
 }
 
-/** Change either password. Devices that unlocked with the old one are locked out at once. */
+/** Change any of the passwords. Devices that unlocked with the old one are locked out at once. */
 export function Passwords({ slug, onMessage }: { slug: string; onMessage: (msg: string | null, error: string | null) => void }) {
-  const [pw, setPw] = useState<Record<Role, string>>({ stat: "", admin: "" });
+  const [pw, setPw] = useState<Record<Role, string>>({ stat: "", view: "", admin: "" });
   const change = async (role: Role) => {
     onMessage(null, null);
     try {
@@ -80,12 +86,13 @@ export function Passwords({ slug, onMessage }: { slug: string; onMessage: (msg: 
   return (
     <>
       <h3>Passwords</h3>
-      <p className="muted small">Changing a password locks out every device that unlocked with the old one.</p>
-      {(["stat", "admin"] as Role[]).map((r) => (
+      <p className="muted small">Changing a password locks out every device that unlocked with the old one. Full stats works once you set its password here.</p>
+      {(["stat", "view", "admin"] as Role[]).map((r) => (
         <div key={r} className="row gap-sm wrap unlock-row">
           <label className="field inline"><span>New {ROLE_LABEL[r].toLowerCase()} password</span>
-            <input type="password" autoComplete="new-password" value={pw[r]} onChange={(e) => setPw({ ...pw, [r]: e.target.value })} /></label>
-          <button disabled={!!passwordProblem(pw[r])} onClick={() => change(r)}>Change</button>
+            <input type="password" autoComplete="new-password" value={pw[r]} onChange={(e) => setPw({ ...pw, [r]: e.target.value })} />
+            <small className="muted">{ROLE_NOTE[r]}</small></label>
+          <button disabled={!!passwordProblem(pw[r])} onClick={() => change(r)}>{r === "view" ? "Save" : "Change"}</button>
         </div>
       ))}
     </>

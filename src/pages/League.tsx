@@ -3,10 +3,10 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { createLeague, getLeague, lock, unlock, watchRole, type League, type Role } from "../lib/league";
 import { newLeagueProblem, slugFrom } from "../lib/leagueForm";
 import { rememberLeague } from "../lib/recentLeagues";
-import { Passwords, ROLE_LABEL } from "./LeagueSettings";
+import { Passwords, ROLE_LABEL, ROLE_NOTE } from "./LeagueSettings";
 import { Loading } from "../components/Loading";
 
-/** Create a league: a name, a link name, and the two passwords. */
+/** Create a league: a name, a link name, and its passwords (Full stats can wait). */
 export function NewLeague() {
   const nav = useNavigate();
   const [name, setName] = useState("");
@@ -15,16 +15,17 @@ export function NewLeague() {
   const [stat, setStat] = useState("");
   const [admin, setAdmin] = useState("");
   const [admin2, setAdmin2] = useState("");
+  const [view, setView] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const link = slugTouched ? slug : slugFrom(name);
-  const problem = newLeagueProblem({ name, slug: link, stat, admin, admin2 });
+  const problem = newLeagueProblem({ name, slug: link, stat, admin, admin2, view });
 
   return (
     <main className="page narrow">
       <p className="crumbs"><Link to="/admin">Seasons</Link> /</p>
       <h1>Create a league online</h1>
-      <p className="muted">Anyone with the league's link can see its standings and stats. The stats-entry password lets a tablet record games; the admin password allows everything else. You can change either one later.</p>
+      <p className="muted">Anyone with the league's link can see its standings, results and player stats. The stats-entry password lets a tablet record games; the Full stats password shows every stat and salary without changing anything; the admin password allows everything. You can change any of them later.</p>
       <section className="card">
         <div className="fields">
           <label className="field"><span>League name</span><input id="lg-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="EUPA Fall League" /></label>
@@ -35,11 +36,13 @@ export function NewLeague() {
             <small className="muted">For the volunteers with the tablets.</small></label>
           <label className="field"><span>Admin password</span><input id="lg-admin" type="password" autoComplete="new-password" value={admin} onChange={(e) => setAdmin(e.target.value)} /></label>
           <label className="field"><span>Admin password again</span><input id="lg-admin2" type="password" autoComplete="new-password" value={admin2} onChange={(e) => setAdmin2(e.target.value)} /></label>
+          <label className="field"><span>Full stats password <span className="muted">(optional)</span></span><input id="lg-view" type="password" autoComplete="new-password" value={view} onChange={(e) => setView(e.target.value)} />
+            <small className="muted">{ROLE_NOTE.view} You can set it later.</small></label>
         </div>
         {(error || (problem && (stat || admin))) && <p className="error">{error ?? problem}</p>}
         <button className="primary" aria-busy={busy} disabled={!!problem || busy} onClick={async () => {
           setBusy(true); setError(null);
-          try { await createLeague(link, name, stat, admin); rememberLeague(link, name.trim()); nav(`/l/${link}`); }
+          try { await createLeague(link, name, stat, admin, view); rememberLeague(link, name.trim()); nav(`/l/${link}`); }
           catch (e) { setError((e as Error).message); setBusy(false); }
         }}>{busy ? "Creating…" : "Create league"}</button>
       </section>
@@ -47,7 +50,7 @@ export function NewLeague() {
   );
 }
 
-/** A league's home: its seasons, and unlocking this device for stats entry or admin. */
+/** A league's home: its seasons, and unlocking this device for stats entry, Full stats or admin. */
 export function LeagueHome() {
   const { slug = "" } = useParams();
   const [league, setLeague] = useState<League | null | undefined>(undefined);
@@ -71,7 +74,7 @@ export function LeagueHome() {
       <p className="crumbs"><Link to="/admin">Seasons</Link> /</p>
       <h1>{league.name}</h1>
       <p className="muted">
-        {role ? <>This device is unlocked for <strong>{ROLE_LABEL[role].toLowerCase()}</strong>.</> : role === null ? "Anyone with this link can see the standings and stats." : ""}
+        {role ? <>This device is unlocked for <strong>{ROLE_LABEL[role].toLowerCase()}</strong>.</> : role === null ? "Anyone with this link can see the standings, results and player stats." : ""}
         {role && <> <button className="link" onClick={() => lock(slug)}>Lock this device</button></>}
       </p>
 
@@ -79,15 +82,19 @@ export function LeagueHome() {
         <h2>Seasons</h2>
         {league.seasons.length ? (
           <ul className="plain season-links">{league.seasons.map((s) => (
-            <li key={s.id}><Link to={`/l/${slug}/s/${s.id}${role === "admin" ? "" : "/games"}`}>{s.name}</Link> · <Link to={`/l/${slug}/p/${s.id}`} className="small">Player stats</Link></li>
+            <li key={s.id}>
+              {/* A locked device has the public page only; stats entry starts at the games. */}
+              {role ? <><Link to={`/l/${slug}/s/${s.id}${role === "stat" ? "/games" : ""}`}>{s.name}</Link> · <Link to={`/l/${slug}/p/${s.id}`} className="small">Public page</Link></>
+                : <Link to={`/l/${slug}/p/${s.id}`}>{s.name}</Link>}
+            </li>
           ))}</ul>
         ) : <p className="muted">No seasons online yet.{role === "admin" ? " Open a season from this device's list and choose “Move this season online”." : ""}</p>}
       </section>
 
-      {role === "admin" && (
+      {(role === "admin" || role === "view") && (
         <section className="card">
           <h2>History</h2>
-          <p><Link to={`/l/${slug}/history`}>Past seasons, careers and all-time leaders</Link> <span className="muted small">admins only</span></p>
+          <p><Link to={`/l/${slug}/history`}>Past seasons, careers and all-time leaders</Link> <span className="muted small">Full stats and admins</span></p>
         </section>
       )}
 
@@ -100,9 +107,12 @@ export function LeagueHome() {
   );
 }
 
-/** `only` limits it to one role (History asks for the admin password only). */
-export function UnlockCard({ slug, current, only }: { slug: string; current: Role | null; only?: Role }) {
-  const [which, setWhich] = useState<Role>(only ?? (current === "stat" ? "admin" : "stat"));
+/** `only` limits the choice (History asks for Full stats or admin). */
+export function UnlockCard({ slug, current, only }: { slug: string; current: Role | null; only?: Role[] }) {
+  const roles = (["stat", "view", "admin"] as Role[]).filter((r) => r !== current && (!only || only.includes(r)));
+  const [picked, setWhich] = useState<Role>(roles[0] ?? "admin");
+  // Once this device unlocks, its own role leaves the choice.
+  const which = roles.includes(picked) ? picked : roles[0] ?? "admin";
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,10 +121,9 @@ export function UnlockCard({ slug, current, only }: { slug: string; current: Rol
       <h2>Unlock this device</h2>
       <p className="muted small">Enter a password once; this device remembers it until it's locked or the password changes.</p>
       <div className="seg" role="group" aria-label="Unlock for">
-        {(["stat", "admin"] as Role[]).filter((r) => r !== current && (!only || r === only)).map((r) => (
-          <button key={r} aria-pressed={which === r} onClick={() => setWhich(r)}>{ROLE_LABEL[r]}</button>
-        ))}
+        {roles.map((r) => <button key={r} aria-pressed={which === r} onClick={() => setWhich(r)}>{ROLE_LABEL[r]}</button>)}
       </div>
+      <p className="muted small">{ROLE_NOTE[which]}</p>
       <div className="row gap-sm wrap unlock-row">
         <input type="password" aria-label={`${ROLE_LABEL[which]} password`} placeholder="Password" value={password}
           onChange={(e) => { setPassword(e.target.value); setError(null); }} />
