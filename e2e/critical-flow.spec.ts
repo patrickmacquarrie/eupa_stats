@@ -590,3 +590,44 @@ test("the old github.io address forwards to eupa-stats.web.app, unless something
   await expect(page.locator("h1")).toHaveText("Seasons on this device");
   await ctx.close();
 });
+
+test("on an iPad, Download CSV opens the share sheet with the game's recording", async ({ browser }) => {
+  const { devices } = await import("@playwright/test");
+  const ctx = await browser.newContext({ ...devices["iPad (gen 7)"], defaultBrowserType: undefined } as any);
+  // Chromium has no share sheet: stand in for Safari's, keeping what it was given.
+  await ctx.addInitScript(() => {
+    const w = window as unknown as { shared: { name: string; text: Promise<string> }[] };
+    w.shared = [];
+    Object.assign(navigator, {
+      canShare: (d: { files?: File[] }) => !!d.files?.length,
+      share: async (d: { files: File[] }) => { for (const f of d.files) w.shared.push({ name: f.name, text: f.text() }); },
+    });
+  });
+  const page = await ctx.newPage();
+  let downloads = 0;
+  page.on("download", () => downloads++);
+  await page.goto("/#/device");
+  await page.getByRole("link", { name: /New season/ }).click();
+  await page.fill("#ns-name", "iPad");
+  await page.fill("#ns-roster", ROSTER);
+  await page.fill("#ns-first", "2027-01-04"); await page.fill("#ns-weeks", "4");
+  await page.click("text=Fill in weekly dates");
+  await page.getByRole("button", { name: "Create season" }).click();
+  await page.click(".track-stats");
+  await page.fill('input[type="date"]', "2027-01-04");
+  await page.click("text=Start recording");
+  await tap(page, "Ann Arbour", "Touch");
+  await tap(page, "Al Ames", "Point");
+  await page.click("text=Finish game");
+  await page.click("text=Download CSV");
+  const shared = await page.evaluate(async () => {
+    const w = window as unknown as { shared: { name: string; text: Promise<string> }[] };
+    return Promise.all(w.shared.map(async (f) => ({ name: f.name, text: await f.text })));
+  });
+  expect(shared).toHaveLength(1);
+  expect(shared[0].name).toMatch(/\.csv$/);
+  // The point comes with the scorer's own touch.
+  expect(tabletCsvToEvents(shared[0].text).map((e) => `${e.action} ${e.player}`)).toEqual(["Touch Ann Arbour", "Touch Al Ames", "Point Al Ames"]);
+  expect(downloads).toBe(0);
+  await ctx.close();
+});
