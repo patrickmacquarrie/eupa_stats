@@ -2,10 +2,11 @@ import { useMemo, useState } from "react";
 import { askConfirm } from "../lib/confirm";
 import { Link } from "react-router-dom";
 import { computeLeague } from "../../engine/compute";
+import { computeWithAutoMatch } from "../lib/autoMatch";
 import { genderOf } from "../../engine/pairing";
 import { delta, money } from "../lib/format";
 import { findNameIssues, mergeName, nameKey, resolveInput, stripSub, unmergeName, type Alias } from "../lib/names";
-import type { Season } from "../lib/season";
+import { autoMatchOn, type Season } from "../lib/season";
 import { useSeason } from "../lib/SeasonContext";
 
 type Merge = { from: string; to: string };
@@ -16,10 +17,14 @@ function applyMerges(s: Season, merges: Merge[]): Season {
   return { ...s, input, aliases };
 }
 
-/** Who a set of merges would move, after the last counted week. */
-function effectOf(s: Season, merges: Merge[], before: Record<string, number[]>) {
+/**
+ * Who a set of merges would move, after the last counted week. Worked out the way the season's
+ * own numbers are, sub matching included, or the preview shows changes the merge won't make.
+ */
+export function effectOf(s: Season, merges: Merge[], before: Record<string, number[]>) {
   const next = applyMerges(s, merges);
-  const res = computeLeague(resolveInput(next.input, next.aliases));
+  const resolved = resolveInput(next.input, next.aliases);
+  const res = autoMatchOn(s) ? computeWithAutoMatch(resolved).result : computeLeague(resolved);
   const w = s.input.throughWeek;
   return next.input.players.map((p) => ({ name: p.name, d: res.salary[p.name][w] - (before[p.name]?.[w] ?? res.salary[p.name][w]) }))
     .filter((x) => Math.abs(x.d) > 0.5).sort((a, b) => Math.abs(b.d) - Math.abs(a.d));

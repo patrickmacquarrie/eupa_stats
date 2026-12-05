@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { createLeague, lock, unlock, watchLeague, watchRole, type League, type Role } from "../lib/league";
 import { watchMain, type MainSeason } from "../lib/site";
+import { staysLoggedIn } from "../lib/autoLock";
 import { SiteNav } from "../components/SiteNav";
 import { newLeagueProblem, slugFrom } from "../lib/leagueForm";
 import { rememberLeague } from "../lib/recentLeagues";
@@ -97,7 +98,8 @@ export function LeagueHome({ slug: slugProp }: { slug?: string }) {
     <main className="page narrow league-hub">
       <h1>{league.name}</h1>
       <p className="muted">
-        {role ? <>This device is unlocked for <strong>{ROLE_LABEL[role].toLowerCase()}</strong>.</> : role === null ? "Anyone with this link can see the standings, results and player stats." : ""}
+        {role ? <>This device is unlocked for <strong>{ROLE_LABEL[role].toLowerCase()}</strong>{role === "admin" && staysLoggedIn(slug) ? ", and stays logged in" : ". It locks itself after 3 hours without use"}.</>
+          : role === null ? "Anyone with this link can see the standings, results and player stats." : ""}
         {role && <> <button className="link" onClick={() => lock(slug)}>Lock this device</button></>}
       </p>
 
@@ -148,12 +150,13 @@ export function UnlockCard({ slug, current, only }: { slug: string; current: Rol
   // Once this device unlocks, its own role leaves the choice.
   const which = roles.includes(picked) ? picked : roles[0] ?? "admin";
   const [password, setPassword] = useState("");
+  const [stay, setStay] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
     <section className="card">
       <h2>Unlock this device</h2>
-      <p className="muted small">Enter a password once; this device remembers it until it's locked or the password changes.</p>
+      <p className="muted small">It stays unlocked while it's being used, and locks itself after 3 hours without use.</p>
       <div className="seg" role="group" aria-label="Unlock for">
         {roles.map((r) => <button key={r} aria-pressed={which === r} onClick={() => setWhich(r)}>{ROLE_LABEL[r]}</button>)}
       </div>
@@ -163,11 +166,15 @@ export function UnlockCard({ slug, current, only }: { slug: string; current: Rol
           onChange={(e) => { setPassword(e.target.value); setError(null); }} />
         <button className="primary" aria-busy={busy} disabled={!password || busy} onClick={async () => {
           setBusy(true);
-          try { await unlock(slug, which, password); setPassword(""); setError(null); }
+          try { await unlock(slug, which, password, which === "admin" && stay); setPassword(""); setError(null); }
           catch (e) { setError((e as Error).message); }
           setBusy(false);
         }}>Unlock</button>
       </div>
+      {which === "admin" && (
+        <label className="check small"><input type="checkbox" checked={stay} onChange={(e) => setStay(e.target.checked)} /> Stay logged in as admin on this device
+          <span className="muted"> (only on your own device: it won't lock itself)</span></label>
+      )}
       {error && <p className="error">{error}</p>}
     </section>
   );

@@ -3,8 +3,9 @@
 // Full stats (every stat and salary, read-only) and admin (everything). See firestore.rules for how
 // the passwords are checked without a server.
 import {
-  collection, doc, getDoc, getDocs, onSnapshot, query, serverTimestamp, updateDoc, where, writeBatch, deleteDoc, setDoc,
+  collection, deleteDoc, doc, getDoc, getDocFromServer, getDocs, onSnapshot, query, serverTimestamp, setDoc, updateDoc, waitForPendingWrites, where, writeBatch,
 } from "firebase/firestore";
+import { forgetUnlock, rememberUnlock } from "./autoLock";
 import { deviceId, firebase } from "./firebase";
 import { passwordProblem, slugProblem } from "./leagueForm";
 
@@ -54,10 +55,15 @@ export async function createLeague(slug: string, name: string, statPassword: str
   b.set(keysRef(slug), viewKey ? { statKey, adminKey, viewKey } : { statKey, adminKey });
   b.set(memberRef(slug, uid), { role: "admin", key: adminKey, at: serverTimestamp() });
   await b.commit();
+  rememberUnlock(slug, "admin", false);
 }
 
 /** Unlocks this device for a role. A wrong password is refused by the rules. */
-export async function unlock(slug: string, role: Role, password: string) {
+/**
+ * Unlocks this device. It locks again after 3 hours without use (src/lib/autoLock.ts) unless it's
+ * an admin who chose `stay`.
+ */
+export async function unlock(slug: string, role: Role, password: string, stay = false) {
   const league = await getLeague(slug);
   if (!league) throw new Error("That league doesn't exist.");
   const uid = await deviceId();
@@ -67,11 +73,37 @@ export async function unlock(slug: string, role: Role, password: string) {
     if ((e as { code?: string }).code === "permission-denied") throw new Error("That password isn't right.");
     throw e;
   }
+  rememberUnlock(slug, role, stay);
 }
 
 /** Forgets this device's unlock. */
 export async function lock(slug: string) {
   await deleteDoc(memberRef(slug, await deviceId()));
+  forgetUnlock(slug);
+}
+
+/**
+ * Auto-lock (src/lib/autoLock.ts): locks this device in each of these leagues, and the main
+ * season's, unless it's an admin in `stay`. Asks the server, so only with a signal; anything this
+ * device recorded offline is sent first. False when it couldn't finish; it's tried again later.
+ */
+export async function lockIdle(slugs: string[], stay: Set<string>): Promise<boolean> {
+  const db = firebase().db;
+  const uid = await deviceId();
+  const all = new Set(slugs);
+  try {
+    const main = await getDocFromServer(doc(db, "site", "main"));
+    if (main.exists()) all.add(main.data().league as string);
+  } catch { return false; }
+  for (const slug of all) {
+    let mine;
+    try { mine = await getDocFromServer(memberRef(slug, uid)); } catch { return false; }
+    if (!mine.exists() || (stay.has(slug) && mine.data().role === "admin")) continue;
+    const sent = await Promise.race([waitForPendingWrites(db).then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 10_000))]);
+    if (!sent) return false;
+    await deleteDoc(memberRef(slug, uid));
+  }
+  return true;
 }
 
 /**

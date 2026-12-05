@@ -44,6 +44,25 @@ test("create a league, unlock a tablet with the stats password, and lock it out 
   // The league is listed on each device's own page.
   await tablet.goto("/#/device");
   await expect(tablet.locator(".leagues-online")).toContainText("E2E League");
+
+  // A device unused for 3 hours locks itself the next time it's opened with a signal.
+  const idle = (p: typeof admin) => p.evaluate(() => localStorage.setItem("eupa:last-use", String(Date.now() - 4 * 3600_000)));
+  await tablet.goto(`/#/l/${slug}`);
+  await tablet.fill('input[aria-label="Stats entry password"]', "new-tablet-pass");
+  await tablet.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(tablet.locator("main")).toContainText("It locks itself after 3 hours without use");
+  await idle(tablet); await tablet.reload();
+  await expect(tablet.locator("main")).toContainText("Anyone with this link can see", { timeout: 15_000 });
+  // An admin who ticked "Stay logged in" stays.
+  await admin.getByRole("button", { name: "Lock this device" }).first().click();
+  await admin.getByRole("button", { name: "League admin" }).click();
+  await admin.fill('input[aria-label="League admin password"]', "admin-pass");
+  await admin.getByLabel(/Stay logged in as admin/).check();
+  await admin.getByRole("button", { name: "Unlock", exact: true }).click();
+  await expect(admin.locator("main")).toContainText("unlocked for league admin, and stays logged in");
+  await idle(admin); await admin.reload();
+  await admin.waitForTimeout(3000);
+  await expect(admin.locator("main")).toContainText("unlocked for league admin, and stays logged in");
   expect(errors).toEqual([]);
 });
 
@@ -177,10 +196,10 @@ test("a season moved online gets a tablet's recording live, with and without a s
   await visitor.goto("/");
   await expect(visitor.locator(".pub-standings tbody tr").first()).toContainText("1–0");
   // The header leads to stats entry and admin.
-  await expect(visitor.locator(".site-nav a")).toHaveText(["Stats entry", "Admin"]);
+  await expect(visitor.locator(".site-nav a")).toHaveText(["Track Stats", "Admin"]);
   await visitor.locator(".site-nav").getByRole("link", { name: "Admin" }).click();
   await expect(visitor.locator("h1")).toHaveText("Sync League Online");
-  await expect(visitor.locator(".site-nav a")).toHaveText(["Player stats", "Stats entry"]);
+  await expect(visitor.locator(".site-nav a")).toHaveText(["Player stats", "Track Stats"]);
 
   // The tablet sees the game's box score, as stats entry does: plays per player, no salaries.
   await tablet.getByRole("link", { name: "Open the game" }).click();
@@ -254,12 +273,12 @@ test("a season moved online gets a tablet's recording live, with and without a s
   await expect(later.locator(".league-settings .ok-text")).toContainText("Full stats password changed");
   const fan = await (await browser.newContext()).newPage();
   fan.on("pageerror", (e) => errors.push(e.message));
-  await fan.goto(`/#/l/${slug}`);
-  await fan.getByRole("button", { name: "Full stats" }).click();
+  // From the public page: View full stats asks for the password, then opens the season.
+  await fan.goto(seasonUrl.replace(/\/s\/([^/]+)\/games$/, "/p/$1"));
+  await fan.getByRole("button", { name: "View full stats" }).click();
   await fan.getByLabel("Full stats password").fill("full-pass");
   await fan.getByRole("button", { name: "Unlock", exact: true }).click();
-  await expect(fan.locator("main")).toContainText("unlocked for full stats");
-  await fan.locator(".current-season h2 a").click();
+  await expect(fan).toHaveURL(new RegExp(`/l/${slug}/s/[^/]+$`));
   await expect(fan.locator(".role-pill")).toHaveText("Full stats");
   await expect(fan.locator("nav.tabs a")).toHaveText(["Overview", "Players", "Rankings", "Games", "History"]);
   await expect(fan.locator(".track-stats")).toHaveCount(0);

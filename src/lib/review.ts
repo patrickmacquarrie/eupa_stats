@@ -9,7 +9,7 @@ import type { Season } from "./season";
 import { weekOfDate } from "./season";
 import type { Game } from "./SeasonContext";
 
-export type OpenKind = "dispute" | "official" | "flag" | "oneside" | "name" | "sub" | "quiet";
+export type OpenKind = "dispute" | "official" | "flag" | "oneside" | "twonights" | "name" | "sub" | "quiet";
 export interface OpenItem {
   week: number; kind: OpenKind; label: string;
   /** Route relative to the season. */
@@ -39,6 +39,23 @@ export const sideKey = (week: number, team: string, opp: string) => `side|${week
 export function openItems(season: Season, input: LeagueInput, result: EngineResult, games: Game[], today = todayIso()): OpenItem[] {
   const w = input.throughWeek;
   const out: OpenItem[] = [];
+  // The same side recorded on two nights that fall in one week: only one of them counts, so the
+  // other night's stats are left out. It means the later night isn't on the schedule yet.
+  const nights = new Map<string, Set<string>>(), weekOn = new Map<string, number | null>();
+  for (const e of input.events) {
+    if (!weekOn.has(e.date)) weekOn.set(e.date, weekOfDate(input.schedule, e.date));
+    const wk = weekOn.get(e.date)!;
+    if (wk === null) continue;
+    const k = `${wk}|${[e.statTeam, e.otherTeam].sort().join("|")}`;
+    if (!nights.has(k)) nights.set(k, new Set());
+    nights.get(k)!.add(e.date);
+  }
+  for (const [k, dates] of nights) {
+    if (dates.size < 2) continue;
+    const [wk, a, b] = k.split("|"), ds = [...dates].sort();
+    out.push({ week: Number(wk), kind: "twonights", to: "admin/setup",
+      label: `${a} v ${b}, week ${wk}: recorded on ${ds.join(" and ")}, and only one night counts. Add ${ds[ds.length - 1]} to the schedule in Setup` });
+  }
   // A game with only one team's side, once its night is over: the other side's stats are missing
   // until an admin adds a box score (or accepts that none exists).
   const acked = new Set(season.acknowledgedQuiet ?? []);
@@ -116,6 +133,7 @@ export const provisionalWeeks = (items: OpenItem[]) => [...new Set(items.filter(
 const NOUN: Record<OpenKind, [string, string]> = {
   dispute: ["score difference", "score differences"], official: ["official score to reconfirm", "official scores to reconfirm"], flag: ["flagged possession", "flagged possessions"],
   oneside: ["game missing a side", "games missing a side"],
+  twonights: ["matchup recorded on two nights", "matchups recorded on two nights"],
   name: ["unknown name", "unknown names"], sub: ["unmatched sub", "unmatched subs"],
   quiet: ["player present with no stats", "players present with no stats"],
 };

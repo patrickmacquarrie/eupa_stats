@@ -1,13 +1,15 @@
 name: Backup
 
-# Every morning, saves every online league and season (in the app's export format), each season's
+# Twice a day, saves every online league and season (in the app's export format), each season's
 # deleted recordings and the league's history, as a download on this run's page, kept for 90 days.
 # Restore a season with Import on Seasons on this device (#/device). It unlocks each league as Full stats (read-only)
 # with the repository secret BACKUP_PASSWORD; without it, or for a league it doesn't open, it saves
 # only what anyone can see and the run shows a warning.
 on:
   schedule:
-    - cron: "41 10 * * *"   # 10:41 UTC daily (early morning in Canada), after each game night
+    # 06:41 and 18:41 UTC: just before midnight and noon in Alberta, so a game night is saved the
+    # same night. GitHub often starts scheduled runs hours late, and twice a day keeps the gap short.
+    - cron: "41 6,18 * * *"
   workflow_dispatch:
 
 permissions:
