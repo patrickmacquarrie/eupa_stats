@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { watchRole, type Role } from "../lib/league";
+import { UnlockCard } from "./League";
 import { PublicStatsView } from "../components/PublicStatsView";
 import { SiteNav } from "../components/SiteNav";
 import { watchPublic } from "../lib/onlineSeason";
@@ -19,8 +21,30 @@ export function PublicPage({ slug: slugProp, sid: sidProp }: { slug?: string; si
       {error ? <p className="error">{error}</p>
         : snap === undefined ? <Loading label="Loading stats…" />
         : snap === null ? <p className="empty">No stats published for this season yet.</p>
-        : <PublicStatsView snapshot={snap} />}
+        : <><FullStats slug={slug} sid={sid} /><PublicStatsView snapshot={snap} /></>}
     </PublicShell>
+  );
+}
+
+/**
+ * The way from the public page to the season with every stat and salary: straight there on a
+ * device unlocked for Full stats or admin, otherwise after the Full stats (or admin) password.
+ */
+function FullStats({ slug, sid }: { slug: string; sid: string }) {
+  const [role, setRole] = useState<Role | null | undefined>(undefined);
+  const [asking, setAsking] = useState(false);
+  const nav = useNavigate();
+  const to = `/l/${slug}/s/${sid}`;
+  const sees = role === "view" || role === "admin";
+  useEffect(() => watchRole(slug, setRole), [slug]);
+  useEffect(() => { if (asking && sees) nav(to); }, [asking, sees, nav, to]);
+  return (
+    <div className="pub-full">
+      {sees ? <Link to={to} className="button-link">View full stats</Link>
+        : !asking && <button onClick={() => setAsking(true)}>View full stats</button>}
+      {!asking && <span className="muted small">Salaries and every stat, with the Full stats password</span>}
+      {asking && !sees && <UnlockCard slug={slug} current={role ?? null} only={["view", "admin"]} />}
+    </div>
   );
 }
 

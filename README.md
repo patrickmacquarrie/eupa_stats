@@ -26,11 +26,15 @@ The site has three addresses:
 
 | Address | Who | What |
 |---|---|---|
-| https://eupa-stats.web.app | Everyone | The main season's public page: standings, each week's results with positive box scores, leaderboards and totals; no salaries, drops or throwaways |
+| https://eupa-stats.web.app | Everyone | The main season's public page: standings, each week's results with positive box scores, leaderboards and totals; no salaries, drops or throwaways. Track Stats and Admin buttons at the top, and View full stats, which asks for the Full stats password and opens the season with every stat and salary |
 | …/stats | Stat-takers | Unlock once with the stats-entry password, then straight to Track Stats, with a Games tab of each game's box score |
 | …/admin | Everyone in the league | The main league's page: the season being played (with Track Stats for stat-takers), every other season, History, unlocking, and for admins New season and the league's settings |
 
-Each league has three passwords, and a device enters one once. Stats entry: Track Stats and the
+Each league has three passwords. A device that's entered one locks itself after 3 hours without
+use (any tap, key or scroll counts as use, so never while someone is using it). It only locks
+when it has a signal, since unlocking again needs one, so a tablet opened at a field with no signal
+can still record; anything recorded offline is sent first (`src/lib/autoLock.ts`). An admin can tick
+"Stay logged in" on their own device. Stats entry: Track Stats and the
 games' box scores, never salaries. Full stats: every page of every season with every stat and
 salary, and the History, but nothing to change, no Admin and no Export. Admin: everything. A
 device with no password sees only the public pages; a season's own address sends it there.
@@ -123,7 +127,9 @@ A week with an open item is marked provisional on the Overview and on the public
 items are: a score the tablets disagree on with no official score set; an official score whose
 game has changed since it was set; a flagged possession; a name (in a tablet recording or a box
 score) that isn't in the player list; a sub nobody has decided on; a game from an earlier night with
-only one team's side recorded (add a box score for the other side, or "Accept as missing").
+only one team's side recorded (add a box score for the other side, or "Accept as missing"); the
+same matchup recorded on two nights that fall in one week, which means the later night isn't on
+the schedule (only one of the two counts until it's added in Setup).
 
 Setting an official score on the game page settles a dispute for both sides. It stores a
 fingerprint of the game's recordings and box scores; if any of them change afterwards (a
@@ -177,7 +183,8 @@ Deleted recordings, with Restore (a recording now in its place goes into the bin
 nothing either), CSV and Delete for good. A stat-taker can bin only their own recording; only an
 admin restores or empties the bin.
 
-Backups: every morning, `.github/workflows/backup.yml` saves every online league's details and
+Backups: twice a day (just before midnight and noon in Alberta; GitHub often starts them late),
+`.github/workflows/backup.yml` saves every online league's details and
 each season, in the same format as the app's Export, plus each season's deleted recordings and the
 league's history, as a download on that run's page in the repo's Actions tab ("Backup"), kept for
 90 days. To restore a season, download it, unzip it and use Import on Seasons on this device (`#/device`); from

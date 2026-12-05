@@ -224,3 +224,23 @@ describe("a game with only one side recorded", () => {
     expect(kinds(openItems(season2, both, r2, gamesOf(r2.recordings), "2027-01-05"))).not.toContain("oneside");
   });
 });
+
+describe("the same matchup recorded on two nights in one week", () => {
+  it("is flagged, because only one night counts until the later date is on the schedule", async () => {
+    const { provisionalWeeks } = await import("../src/lib/review");
+    // The same plays a week later, with only week 1 on the schedule: both nights land in week 1.
+    const later = tabletA.map((e) => ({ ...e, date: "2027-01-11" }));
+    const input = base([...tabletA, ...later], { schedule: [schedule[0]], throughWeek: 1, subAssignments: [{ week: 1, team: "A", opp: "B", sub: "Sid", subbedFor: "" }] });
+    const result = computeLeague(input);
+    const season = { input, flags: [], ignoredNames: [] } as unknown as Season;
+    const items = openItems(season, input, result, gamesOf(result.recordings), "2027-01-12").filter((i) => i.kind === "twonights");
+    expect(items.map((i) => [i.label, i.to])).toEqual([
+      [`A v B, week 1: recorded on ${D} and 2027-01-11, and only one night counts. Add 2027-01-11 to the schedule in Setup`, "admin/setup"],
+    ]);
+    expect(provisionalWeeks(items)).toEqual([1]);
+    // With the second night on the schedule, each night is its own week and nothing is flagged.
+    const fixed = { ...input, schedule: [schedule[0], { week: 2, date: "2027-01-11" }], throughWeek: 2 };
+    const r2 = computeLeague(fixed);
+    expect(kinds(openItems({ ...season, input: fixed } as Season, fixed, r2, gamesOf(r2.recordings), "2027-01-12"))).not.toContain("twonights");
+  });
+});
