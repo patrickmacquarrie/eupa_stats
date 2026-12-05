@@ -49,10 +49,38 @@ export async function deleteSeason(id: string) {
 }
 
 export function downloadJson(filename: string, data: unknown) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+  saveFile(filename, new Blob([JSON.stringify(data)], { type: "application/json" }));
+}
+
+/**
+ * iPads and iPhones: a plain download there often does nothing, above all in the app added to the
+ * home screen, or lands somewhere nobody looks. The share sheet ("Save to Files", AirDrop, email)
+ * works everywhere on them. An iPad says it's a Mac, so it's told apart by its touch screen.
+ */
+export const shareFirst = (userAgent: string, maxTouchPoints: number) =>
+  /iPhone|iPad|iPod/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
+
+/** Saves a file this device's way: the share sheet on an iPad or iPhone, a download elsewhere. */
+export function saveFile(filename: string, blob: Blob) {
+  const file = new File([blob], filename, { type: blob.type });
+  if (shareFirst(navigator.userAgent, navigator.maxTouchPoints) && navigator.canShare?.({ files: [file] })) {
+    // Called straight from the tap, as the share sheet requires. Cancelling it is fine; a refusal
+    // falls back to a download.
+    navigator.share({ files: [file], title: filename }).catch((e: Error) => { if (e.name !== "AbortError") downloadBlob(filename, blob); });
+    return;
+  }
+  downloadBlob(filename, blob);
+}
+
+function downloadBlob(filename: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
+  const a = Object.assign(document.createElement("a"), { href: url, download: filename, rel: "noopener" });
+  a.style.display = "none";
+  // In the page, as some browsers need, and the file kept long enough for a slow tablet to save it.
+  document.body.append(a);
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 // A game being recorded on this device, saved on every tap so a refresh or a dead tablet
@@ -91,8 +119,5 @@ export function clearDraft(seasonId: string) {
 }
 
 export function downloadText(filename: string, text: string, type = "text/csv") {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  saveFile(filename, new Blob([text], { type }));
 }
