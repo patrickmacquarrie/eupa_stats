@@ -4,7 +4,8 @@ import { Link, useParams } from "react-router-dom";
 import { crossCheck } from "../../engine/crosscheck";
 import { PlayEditor } from "../components/PlayEditor";
 import type { BoxScore, GameLine, StatLine } from "../../engine/types";
-import { delta, money, resultLabel, shortTeam } from "../lib/format";
+import { resultLabel, shortTeam } from "../lib/format";
+import { PLUS_MINUS_EX_GSO_TITLE, PLUS_MINUS_GSO_TITLE, plusMinusExGso, plusMinusGso } from "../lib/rankings";
 import { weekOfDate, type SavedFlag } from "../lib/season";
 import { csvName, describe, toTabletCsv } from "../lib/recorder";
 import { downloadText } from "../lib/store";
@@ -28,7 +29,7 @@ export function GameDetail() {
 function GameSummary() {
   const { week: wk = "", a = "", b = "" } = useParams();
   const week = Number(wk);
-  const { input, result, canSeeAll } = useSeason();
+  const { input, result } = useSeason();
   const date = input.events.find((e) => [a, b].includes(e.statTeam) && [a, b].includes(e.otherTeam) && weekOfDate(input.schedule, e.date) === week)?.date
     ?? input.schedule.find((s) => s.week === week)?.date;
   const COLS: [keyof StatLine, string][] = [["goals", "Point"], ["assists", "Assist"], ["touches", "Touch"], ["blocks", "D-Play"], ["throwaways", "Throwaway"], ["drops", "Drop"], ["gso", "GSO"]];
@@ -51,11 +52,11 @@ function GameSummary() {
               </div>
               {!rec ? <p className="muted small">No recording for this side yet.</p> : (
                 <table className="data">
-                  <thead><tr><th>Player</th>{COLS.map(([, l]) => <th key={l} className="num">{l}</th>)}{canSeeAll && <th className="num">Growth</th>}</tr></thead>
+                  <thead><tr><th>Player</th>{COLS.map(([, l]) => <th key={l} className="num">{l}</th>)}<th className="num" title={PLUS_MINUS_GSO_TITLE}>+/-</th><th className="num" title={PLUS_MINUS_EX_GSO_TITLE}>+/- <br />(w/o GSO)</th></tr></thead>
                   <tbody>{lines.map((l) => (
                     <tr key={l.player}><td>{l.player}{l.role === "sub" && <span className="tag">sub</span>}</td>
                       {COLS.map(([k, l2]) => <td key={l2} className="num">{l[k]}</td>)}
-                      {canSeeAll && <td className="num">{l.role === "sub" ? <span className="muted" title="Worth this much; credited to the absent player">{money(l.subEarned ?? 0)}</span> : delta(l.growth)}</td>}</tr>
+                      <td className="num">{plusMinusGso(l)}</td><td className="num">{plusMinusExGso(l)}</td></tr>
                   ))}</tbody>
                 </table>
               )}
@@ -146,7 +147,7 @@ function Side({ team, opp, week, lines, events, onEdit }: { team: string; opp: s
   const box = season.input.boxScores?.find((x) => x.week === week && x.team === team && x.opp === opp);
   const [editing, setEditing] = useState(false);
   const order = { rostered: 0, sub: 1, absent: 2 } as const;
-  const sorted = [...lines].sort((x, y) => order[x.role] - order[y.role] || y.growth - x.growth || x.player.localeCompare(y.player));
+  const sorted = [...lines].sort((x, y) => order[x.role] - order[y.role] || plusMinusGso(y) - plusMinusGso(x) || x.player.localeCompare(y.player));
   const isMarked = (x: { week: number; team: string; opp: string; player: string }, player: string) =>
     x.week === week && x.team === team && x.opp === opp && x.player.toLowerCase() === player.toLowerCase();
   const marked = (player: string) => (input.presentWithoutPlays ?? []).some((x) => isMarked(x, player));
@@ -178,7 +179,7 @@ function Side({ team, opp, week, lines, events, onEdit }: { team: string; opp: s
       ) : (
         <>
           <table className="data">
-            <thead><tr><th>Player</th>{STATS.slice(0, 6).map(([, l]) => <th key={l} className="num">{l}</th>)}<th className="num">Growth</th></tr></thead>
+            <thead><tr><th>Player</th>{STATS.map(([, l]) => <th key={l} className="num">{l}</th>)}<th className="num" title={PLUS_MINUS_GSO_TITLE}>+/-</th><th className="num" title={PLUS_MINUS_EX_GSO_TITLE}>+/- <br />(w/o GSO)</th></tr></thead>
             <tbody>
               {sorted.map((l) => (
                 <tr key={l.player} className={l.role === "absent" ? "dim" : ""}>
@@ -194,8 +195,9 @@ function Side({ team, opp, week, lines, events, onEdit }: { team: string; opp: s
                       </label>
                     )}
                   </td>
-                  {STATS.slice(0, 6).map(([k]) => <td key={k} className="num">{l.role === "absent" ? "" : l[k]}</td>)}
-                  <td className="num">{l.role === "sub" ? <span className="muted" title="Worth this much; credited to the absent player">{money(l.subEarned ?? 0)}</span> : delta(l.growth)}</td>
+                  {STATS.map(([k]) => <td key={k} className="num">{l.role === "absent" ? "" : l[k]}</td>)}
+                  <td className="num">{l.role === "absent" ? "" : plusMinusGso(l)}</td>
+                  <td className="num">{l.role === "absent" ? "" : plusMinusExGso(l)}</td>
                 </tr>
               ))}
             </tbody>

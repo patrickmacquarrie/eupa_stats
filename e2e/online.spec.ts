@@ -204,7 +204,7 @@ test("a season moved online gets a tablet's recording live, with and without a s
   // The tablet sees the game's box score, as stats entry does: plays per player, no salaries.
   await tablet.getByRole("link", { name: "Open the game" }).click();
   await expect(tablet.locator(".game-summary").first()).toContainText("Team A3–0 W");
-  await expect(tablet.locator(".game-summary thead").first()).toHaveText("PlayerPointAssistTouchD-PlayThrowawayDropGSO");
+  await expect(tablet.locator(".game-summary thead").first()).toHaveText("PlayerPointAssistTouchD-PlayThrowawayDropGSO+/-+/- (w/o GSO)");
   await expect(tablet.locator("main")).not.toContainText("$");
 
   // The admin sees the finished game, and the standings follow it.

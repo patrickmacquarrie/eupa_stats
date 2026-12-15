@@ -206,7 +206,7 @@ label.check { display: flex; align-items: center; gap: 6px; }
 
 /* tables */
 table.data { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-table.data th { text-align: left; font-size: 0.8rem; color: var(--text-muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.data th { text-align: left; font-size: 0.8rem; color: var(--text-muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: bottom; }
 table.data td { padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
 table.data tbody tr:last-child td { border-bottom: none; }
 table.data.compact td { padding: 3px 6px; }
