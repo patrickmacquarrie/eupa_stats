@@ -2,7 +2,7 @@
 // every counting stat and the per-game and per-touch rates the league compares players on.
 // As on the sheet, a player's sub appearances for other teams are a separate "(sub)" row, so their
 // own row is only games for their own team.
-import type { EngineResult, GameLine, LeagueInput } from "../../engine/types";
+import type { EngineResult, GameLine, LeagueInput, StatLine } from "../../engine/types";
 
 export interface RankRow {
   /** As shown: the player's name, or "Name (sub)" for a rostered player's sub appearances. */
@@ -27,6 +27,12 @@ export interface RankColumn { key: string; label: string; title?: string; kind: 
 const per = (n: number, d: number) => (d ? n / d : null);
 const stats = (r: RankRow) => r.goals + r.assists + r.blocks;
 const pm = (r: RankRow) => stats(r) - r.drops - r.throwaways;
+/** The Rankings' "+/- (w/ GSO)" for any stat line, such as one game's: points + assists + blocks − drops − throwaways − GSOs. */
+export const plusMinusGso = (s: StatLine) => plusMinusExGso(s) - s.gso;
+/** The Rankings' "+/-" for any stat line: points + assists + blocks − drops − throwaways, GSOs left out. */
+export const plusMinusExGso = (s: StatLine) => s.goals + s.assists + s.blocks - s.drops - s.throwaways;
+export const PLUS_MINUS_GSO_TITLE = "+/- with GSO: points + assists + D-plays − drops − throwaways − GSOs";
+export const PLUS_MINUS_EX_GSO_TITLE = "+/- without GSO: points + assists + D-plays − drops − throwaways";
 export const gsoPerGame = (r: RankRow) => (r.gp ? Math.round((r.gso / r.gp) * 10) / 10 : null);
 
 /** The sheet's columns, in its order, with its names. */
